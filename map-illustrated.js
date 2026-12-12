@@ -17,8 +17,8 @@ import {
   HOME_LOCATION,
   GEO_BASEMAP,
   CADENCE_ARCS
-} from './data.js?v=10';
-import { getTransitFromLaPau } from './concierge.js?v=10';
+} from './data.js?v=12';
+import { getTransitFromLaPau } from './concierge.js?v=12';
 
 const ORIGIN_LAT = 41.392;
 const ORIGIN_LNG = 2.168;
@@ -550,6 +550,30 @@ export class IllustratedMap {
     this.targetCamera.panX = wx;
     this.targetCamera.panY = wy + (this.is3D ? 10 : 14);
     this.targetCamera.zoom = clamp(zoomLevel, 0.9, 5.5);
+    this.needsRender = true;
+  }
+
+  focusPoints(latLngList, fallbackZoom = 1.48) {
+    if (!latLngList || !latLngList.length) return;
+    if (latLngList.length === 1) {
+      this.focusPoint(latLngList[0][0], latLngList[0][1], Math.max(fallbackZoom, 1.55));
+      return;
+    }
+    const pts = latLngList.map(ll => latLngToWorld(ll));
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    pts.forEach(([x, y]) => {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    });
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const span = Math.max(maxX - minX, maxY - minY, 65);
+    const fitZoom = clamp(320 / span, 1.18, 2.35);
+    this.targetCamera.panX = cx;
+    this.targetCamera.panY = cy + (this.is3D ? 10 : 12);
+    this.targetCamera.zoom = Math.max(fallbackZoom * 0.92, fitZoom);
     this.needsRender = true;
   }
 
@@ -2120,6 +2144,7 @@ export class IllustratedMap {
 
     // 15. Smart Decluttered Spot Pins (Primary anchors full size; secondary spots show as sleek micro-dots until zoom/filter!)
     this.hitSpots = [];
+    const focusedLabelBoxes = [];
     const planSpotIds = new Set((st.activePlan?.stops || []).map(s => s.spot.id));
     const showAllFullPins = this.camera.zoom >= 1.48 || isolatingArea || Boolean(st.selectedZoneId);
 
@@ -2140,14 +2165,15 @@ export class IllustratedMap {
       if (!typeAllowed && !isSelected && !isPlanStop) return;
 
       const isFullPin = showAllFullPins || OVERVIEW_PRIMARY_SPOTS.has(spot.id) || isSelected || isHovered || isPlanStop;
+      const isFocusedMatch = Boolean(st.selectedZoneId && st.zoneActivityFilter && zoneAllowed && spot.areaType === st.zoneActivityFilter);
 
       const ground = this.project(spot.wx, spot.wy, spot.elevation * is3DAmount);
       const head = this.project(spot.wx, spot.wy, spot.elevation * is3DAmount + (isFullPin ? 14 : 5) * is3DAmount);
-      const radius = isSelected ? 11.5 : isHovered ? 10 : isFullPin ? 8.2 : 4.2;
+      const radius = isSelected ? 11.5 : isHovered ? 10 : isFocusedMatch ? 9.6 : isFullPin ? 8.2 : 4.2;
 
       let op = 1;
       if (!primeAllowed && !isPlanStop) op = 0.2;
-      else if (!zoneAllowed && !isSelected && !isPlanStop) op = 0.3;
+      else if (!zoneAllowed && !isSelected && !isPlanStop) op = st.zoneActivityFilter ? 0.16 : 0.3;
       else if (ev.status === 'off-map' && !isSelected && !isPlanStop) op = 0.36;
       else if (!isFullPin) op = 0.78;
 
@@ -2168,10 +2194,19 @@ export class IllustratedMap {
         ctx.fill();
       }
 
-      if (isSelected || isHovered) {
-        ctx.fillStyle = rgba(areaMeta.color, 0.3);
+      if (isFocusedMatch && !isSelected) {
+        const pulsePhase = ((ts * 0.00095) % 1);
+        ctx.strokeStyle = rgba(areaMeta.color, (1 - pulsePhase) * 0.85);
+        ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.arc(head.sx, head.sy, radius + 6, 0, Math.PI * 2);
+        ctx.arc(head.sx, head.sy, radius + 3 + pulsePhase * 11, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      if (isSelected || isHovered || isFocusedMatch) {
+        ctx.fillStyle = rgba(areaMeta.color, isFocusedMatch ? 0.24 : 0.3);
+        ctx.beginPath();
+        ctx.arc(head.sx, head.sy, radius + 5.5, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -2185,29 +2220,41 @@ export class IllustratedMap {
       ctx.shadowColor = 'transparent';
 
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = isSelected ? 2.4 : isFullPin ? 1.7 : 1.1;
+      ctx.lineWidth = isSelected ? 2.4 : isFocusedMatch ? 2.1 : isFullPin ? 1.7 : 1.1;
       ctx.stroke();
 
       if (isFullPin) {
         this._drawAreaIcon(ctx, areaMeta.icon, head.sx, head.sy, radius);
       }
 
-      if (isSelected || isHovered) {
-        ctx.font = '600 11px "Outfit", sans-serif';
+      if (isSelected || isHovered || isFocusedMatch) {
+        ctx.font = isSelected || isHovered ? '600 11px "Outfit", sans-serif' : '600 10px "Outfit", sans-serif';
         const labelText = spot.name;
-        const tw = ctx.measureText(labelText).width + 18;
+        const padH = isSelected || isHovered ? 18 : 14;
+        const boxH = isSelected || isHovered ? 23 : 19;
+        const tw = ctx.measureText(labelText).width + padH;
         const tx = head.sx - tw / 2;
-        const ty = head.sy - radius - 29;
-        this._drawRoundRect(ctx, tx, ty, tw, 23, 7);
-        ctx.fillStyle = pal.badgeBg;
-        ctx.fill();
-        ctx.strokeStyle = areaMeta.color;
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        ctx.fillStyle = pal.badgeText;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(labelText, head.sx, ty + 11.5);
+        let ty = head.sy - radius - (boxH + 6);
+        let box = { x: tx, y: ty, w: tw, h: boxH };
+        // If two focused spot labels collide with each other, place the second cleanly below its pin
+        if (isFocusedMatch && !isSelected && !isHovered && focusedLabelBoxes.some(b => boxesOverlap(b, box, 2))) {
+          ty = head.sy + radius + 6;
+          box = { x: tx, y: ty, w: tw, h: boxH };
+        }
+        if (isSelected || isHovered || !focusedLabelBoxes.some(b => boxesOverlap(b, box, 2))) {
+          this._drawRoundRect(ctx, tx, ty, tw, boxH, 7);
+          ctx.fillStyle = pal.badgeBg;
+          ctx.fill();
+          ctx.strokeStyle = areaMeta.color;
+          ctx.lineWidth = isSelected || isHovered ? 1.4 : 1.3;
+          ctx.stroke();
+          ctx.fillStyle = pal.badgeText;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(labelText, head.sx, ty + boxH / 2);
+          focusedLabelBoxes.push(box);
+          placedBoxes.push(box);
+        }
       }
 
       ctx.restore();

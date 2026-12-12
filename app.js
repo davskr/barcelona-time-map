@@ -14,7 +14,7 @@ import {
   getTimeBrief,
   formatHour,
   formatHour12
-} from './data.js?v=10';
+} from './data.js?v=12';
 import {
   WEEKDAYS,
   VIBE_OPTIONS,
@@ -29,7 +29,7 @@ import {
   getSpotHeatInfo,
   getZoneSparkline,
   ZONE_TELEMETRY
-} from './concierge.js?v=10';
+} from './concierge.js?v=12';
 import {
   liveProviders,
   fetchAllLiveProviders,
@@ -41,15 +41,15 @@ import {
   buildGoogleMapsMultiStopUrl,
   buildGoogleStreetViewUrl,
   buildAppleMapsDirectionsUrl
-} from './providers.js?v=10';
+} from './providers.js?v=12';
 import {
   getSavedGeminiKey,
   saveGeminiKey,
   hasGeminiKey,
   askGeminiConcierge
-} from './gemini-chat.js?v=10';
-import { IllustratedMap } from './map-illustrated.js?v=10';
-import { LiveStreetMap } from './map-leaflet.js?v=10';
+} from './gemini-chat.js?v=12';
+import { IllustratedMap } from './map-illustrated.js?v=13';
+import { LiveStreetMap } from './map-leaflet.js?v=12';
 
 const initialLive = getBarcelonaLiveTime();
 const isEmbeddedPhone = new URLSearchParams(window.location.search).get('embedded') === 'phone';
@@ -69,6 +69,7 @@ const state = {
   is3D: false,
   sidebarTab: 'zones',              // 'zones' | 'areas'
   selectedZoneId: null,
+  zoneActivityFilter: null,         // null | 'tourist' | 'culture' | 'shopping' | 'dining' | 'parks' | 'active'
   selectedSpotId: null,
   selectedAreaTypeId: null,
   selectedHome: false,
@@ -105,6 +106,27 @@ const state = {
 const ENERGY_LABELS = { 1: 'Very Chill', 2: 'Easygoing', 3: 'Balanced', 4: 'Active', 5: 'Full Send' };
 const CROWD_LABELS = { 1: 'Quiet Only', 2: 'Low Friction', 3: 'Moderate', 4: 'Lively', 5: 'Love Buzz' };
 const TRANSIT_LABELS = { 1: 'Right Here', 2: 'Nearby', 3: 'Short Ride', 4: 'Hill / Outer', 5: 'Worth Trek' };
+
+const ACTIVITY_ORDER = ['tourist', 'culture', 'shopping', 'dining', 'parks', 'active'];
+const ACTIVITY_EMOJI = {
+  tourist: '🏛️',
+  culture: '🎭',
+  shopping: '🛍️',
+  dining: '🍽️',
+  parks: '🌿',
+  active: '🏃'
+};
+
+function getZoneActivityGroups(zoneId) {
+  const zoneSpots = SPOTS.filter(s => s.zone === zoneId);
+  return ACTIVITY_ORDER
+    .map(id => {
+      const meta = AREA_TYPES.find(a => a.id === id);
+      const spots = zoneSpots.filter(s => s.areaType === id);
+      return meta ? { ...meta, emoji: ACTIVITY_EMOJI[id] || '', spots, count: spots.length } : null;
+    })
+    .filter(g => g && g.count > 0);
+}
 
 const el = {
   illustratedContainer: document.getElementById('illustrated-map'),
@@ -148,6 +170,7 @@ const el = {
   mobBtnHome: document.getElementById('mob-btn-home'),
   mobClockLabel: document.getElementById('mob-clock-label'),
   areaTypeBar: document.getElementById('area-type-bar'),
+  zoneFocusBanner: document.getElementById('zone-focus-banner'),
   btnZoomIn: document.getElementById('btn-zoom-in'),
   btnZoomOut: document.getElementById('btn-zoom-out'),
   btnZoomReset: document.getElementById('btn-zoom-reset'),
@@ -215,7 +238,9 @@ const callbacks = {
     state.selectedHome = true;
     state.selectedSpotId = null;
     state.selectedZoneId = null;
+    state.zoneActivityFilter = null;
     state.selectedAreaTypeId = null;
+    state.activeAreaTypes = new Set(AREA_TYPES.map(a => a.id));
     if (state.mapView === 'illustrated') {
       illustratedMap.focusPoint(HOME_LOCATION.lat, HOME_LOCATION.lng, state.is3D ? 1.45 : 1.35);
     } else {
@@ -227,12 +252,29 @@ const callbacks = {
     }
     render();
   },
-  onSelectZone(zoneId) {
+  onSelectZone(zoneId, { fromSidebar = false } = {}) {
+    const nextZone = state.selectedZoneId === zoneId ? null : zoneId;
     state.selectedHome = false;
     state.selectedSpotId = null;
     state.selectedAreaTypeId = null;
-    state.selectedZoneId = state.selectedZoneId === zoneId ? null : zoneId;
-    if (isMobileViewport() && state.selectedZoneId) state.mobileSheet = 'zones';
+    state.selectedZoneId = nextZone;
+    state.zoneActivityFilter = null;
+    state.activeAreaTypes = new Set(AREA_TYPES.map(a => a.id));
+    if (nextZone) {
+      const zone = ZONES.find(z => z.id === nextZone);
+      if (zone) {
+        if (state.mapView === 'illustrated') {
+          illustratedMap.focusPoint(zone.labelAnchor[0], zone.labelAnchor[1], state.is3D ? 1.32 : 1.24);
+        } else {
+          streetMap.focusPoint(zone.labelAnchor[0], zone.labelAnchor[1], 13.5);
+        }
+      }
+      if (isMobileViewport()) {
+        // Show floating activity focus prompt directly on map unless user is browsing inside the Zones sheet
+        state.mobileSheet = fromSidebar ? 'zones' : null;
+        state.assistantOpen = false;
+      }
+    }
     render();
   },
   onSelectSpot(spotId) {
@@ -240,6 +282,9 @@ const callbacks = {
     if (!spot) return;
     state.selectedHome = false;
     state.selectedSpotId = spotId;
+    if (state.selectedZoneId !== spot.zone) {
+      state.zoneActivityFilter = null;
+    }
     state.selectedZoneId = spot.zone;
     state.selectedAreaTypeId = null;
     if (state.mapView === 'illustrated') {
@@ -262,11 +307,13 @@ const callbacks = {
     render();
   },
   onClearSelection() {
-    if (state.selectedZoneId || state.selectedSpotId || state.selectedAreaTypeId || state.selectedHome) {
+    if (state.selectedZoneId || state.selectedSpotId || state.selectedAreaTypeId || state.selectedHome || state.zoneActivityFilter) {
       state.selectedHome = false;
       state.selectedZoneId = null;
+      state.zoneActivityFilter = null;
       state.selectedSpotId = null;
       state.selectedAreaTypeId = null;
+      state.activeAreaTypes = new Set(AREA_TYPES.map(a => a.id));
       render();
     }
   },
@@ -757,10 +804,123 @@ function renderAreaTypeBar() {
   `;
 }
 
+function setZoneActivityFocus(activityId, { closeMobileSheet = false } = {}) {
+  if (!state.selectedZoneId) return;
+  const zone = ZONES.find(z => z.id === state.selectedZoneId);
+  if (!zone) return;
+
+  const clear = !activityId || activityId === 'all' || state.zoneActivityFilter === activityId;
+  state.selectedSpotId = null;
+  state.selectedAreaTypeId = null;
+
+  if (clear) {
+    state.zoneActivityFilter = null;
+    state.activeAreaTypes = new Set(AREA_TYPES.map(a => a.id));
+    if (state.mapView === 'illustrated') {
+      illustratedMap.focusPoint(zone.labelAnchor[0], zone.labelAnchor[1], state.is3D ? 1.32 : 1.24);
+    } else {
+      streetMap.focusPoint(zone.labelAnchor[0], zone.labelAnchor[1], 13.5);
+    }
+  } else {
+    state.zoneActivityFilter = activityId;
+    state.activeAreaTypes = new Set([activityId]);
+    const matching = SPOTS.filter(s => s.zone === zone.id && s.areaType === activityId);
+    const coords = matching.map(s => [s.lat, s.lng]);
+    if (coords.length) {
+      if (state.mapView === 'illustrated') {
+        illustratedMap.focusPoints(coords, state.is3D ? 1.52 : 1.44);
+      } else {
+        streetMap.focusPoints(coords, 14.5);
+      }
+    }
+    if (closeMobileSheet && isMobileViewport()) {
+      state.mobileSheet = null;
+    }
+  }
+  render();
+}
+
+function renderZoneFocusBanner(evaluations) {
+  if (!el.zoneFocusBanner) return;
+  const hideForMobileSheet = isMobileViewport() && (state.mobileSheet !== null || state.selectedSpotId || state.selectedHome);
+  if (!state.selectedZoneId || hideForMobileSheet) {
+    el.zoneFocusBanner.classList.add('is-hidden');
+    el.zoneFocusBanner.innerHTML = '';
+    return;
+  }
+
+  const zone = ZONES.find(z => z.id === state.selectedZoneId);
+  if (!zone) return;
+  const ev = evaluations[zone.id];
+  const groups = getZoneActivityGroups(zone.id);
+  const totalCount = groups.reduce((acc, g) => acc + g.count, 0);
+  const activeGroup = state.zoneActivityFilter ? groups.find(g => g.id === state.zoneActivityFilter) : null;
+
+  el.zoneFocusBanner.classList.remove('is-hidden');
+  el.zoneFocusBanner.style.borderColor = activeGroup ? activeGroup.color : zone.color;
+  el.zoneFocusBanner.innerHTML = `
+    <div class="zfb-head">
+      <div class="zfb-title-group">
+        <span class="zfb-zone-dot" style="background:${zone.color}">${zone.id}</span>
+        <div class="zfb-copy">
+          <div class="zfb-title">
+            <span>${zone.name}</span>
+            <span class="status-pill status-${ev.status}" style="padding:1px 6px; font-size:9px;">${ev.statusLabel}</span>
+          </div>
+          <div class="zfb-sub">
+            ${activeGroup
+              ? `Focusing on <strong style="color:${activeGroup.color}">${activeGroup.emoji} ${activeGroup.fullLabel}</strong> (${activeGroup.count} ${activeGroup.count === 1 ? 'spot' : 'spots'})`
+              : `Focus on an activity in ${zone.name}?`}
+          </div>
+        </div>
+      </div>
+      <div class="zfb-actions">
+        <button type="button" class="zfb-mini-btn zfb-ask-btn" data-zfb-action="ask-oriol" title="Ask Oriol for a tailored plan here">✦ Plan</button>
+        <button type="button" class="zfb-mini-btn zfb-mob-only" data-zfb-action="open-details">Info</button>
+        <button type="button" class="close-small" data-zfb-action="close-zone" aria-label="Clear area focus">✕</button>
+      </div>
+    </div>
+    <div class="zfb-pills" role="group" aria-label="Focus activity in ${zone.name}">
+      <button type="button" class="zfb-pill ${!state.zoneActivityFilter ? 'is-active' : ''}" data-zfb-activity="all">
+        All <span class="zfb-count">${totalCount}</span>
+      </button>
+      ${groups.map(g => {
+        const isOn = state.zoneActivityFilter === g.id;
+        return `
+          <button
+            type="button"
+            class="zfb-pill ${isOn ? 'is-active' : ''}"
+            style="${isOn ? `--zfb-bg:${g.color}; border-color:${g.color};` : `--zfb-dot:${g.color};`}"
+            data-zfb-activity="${g.id}"
+            title="Focus on ${g.fullLabel} in ${zone.name}"
+          >
+            <span>${g.emoji}</span>
+            <span>${g.label}</span>
+            <span class="zfb-count">${g.count}</span>
+          </button>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
 function toggleAreaTypeFilter(areaId, multi = false) {
+  if (state.selectedZoneId && !multi) {
+    if (areaId === 'all') {
+      setZoneActivityFocus('all');
+      return;
+    }
+    const zoneHasType = SPOTS.some(s => s.zone === state.selectedZoneId && s.areaType === areaId);
+    if (zoneHasType) {
+      setZoneActivityFocus(areaId);
+      return;
+    }
+  }
+
   if (areaId === 'all') {
     state.activeAreaTypes = new Set(AREA_TYPES.map(a => a.id));
     state.selectedAreaTypeId = null;
+    state.zoneActivityFilter = null;
     render();
     return;
   }
@@ -785,6 +945,7 @@ function toggleAreaTypeFilter(areaId, multi = false) {
       state.activeAreaTypes = new Set([areaId]);
       state.selectedAreaTypeId = areaId;
       state.selectedZoneId = null;
+      state.zoneActivityFilter = null;
       state.selectedSpotId = null;
     }
   }
@@ -1107,7 +1268,10 @@ function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
     const zone = ZONES.find(z => z.id === state.selectedZoneId);
     const ev = evaluations[zone.id];
     const tel = ZONE_TELEMETRY[zone.id] || { elevationRange: '—', bestMetro: '—', barris: [] };
-    const zoneSpots = SPOTS.filter(s => s.zone === zone.id);
+    const allZoneSpots = SPOTS.filter(s => s.zone === zone.id);
+    const activityGroups = getZoneActivityGroups(zone.id);
+    const activeActivity = state.zoneActivityFilter ? activityGroups.find(g => g.id === state.zoneActivityFilter) : null;
+    const zoneSpots = activeActivity ? activeActivity.spots : allZoneSpots;
     const zoneHubs = heatRankings.filter(h => h.zone === zone.id);
     const hottestHub = zoneHubs[0];
     const spark = getZoneSparkline(zone.id, state.dayType, state.season);
@@ -1116,7 +1280,7 @@ function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
 
     el.selectionDetail.classList.remove('is-hidden');
     el.selectionDetail.innerHTML = `
-      <div class="detail-card" style="border-color: ${zone.color}">
+      <div class="detail-card" style="border-color: ${activeActivity ? activeActivity.color : zone.color}">
         <div class="detail-header">
           <div>
             <span class="detail-kicker" style="color: ${zone.color}">
@@ -1127,6 +1291,32 @@ function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
           <button class="close-small" data-action="close-detail" type="button" aria-label="Close">✕</button>
         </div>
         <p class="detail-body">${zone.coreThesis}</p>
+        <div class="zone-activity-offer">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span class="meta-label" style="margin:0;">Focus Activity in ${zone.name}</span>
+            ${activeActivity ? `<button type="button" class="mini-reset-link" data-zone-activity="all">Show all (${allZoneSpots.length})</button>` : ''}
+          </div>
+          <div class="zfb-pills">
+            <button type="button" class="zfb-pill ${!activeActivity ? 'is-active' : ''}" data-zone-activity="all">
+              All <span class="zfb-count">${allZoneSpots.length}</span>
+            </button>
+            ${activityGroups.map(g => {
+              const isOn = state.zoneActivityFilter === g.id;
+              return `
+                <button
+                  type="button"
+                  class="zfb-pill ${isOn ? 'is-active' : ''}"
+                  style="${isOn ? `--zfb-bg:${g.color}; border-color:${g.color};` : `--zfb-dot:${g.color};`}"
+                  data-zone-activity="${g.id}"
+                >
+                  <span>${g.emoji}</span>
+                  <span>${g.label}</span>
+                  <span class="zfb-count">${g.count}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
         <div class="detail-meta-grid">
           <div class="meta-box">
             <span class="meta-label">Social Heat Peak</span>
@@ -1171,7 +1361,9 @@ function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
           <span class="meta-label">Friction / Avoid</span>
           <span class="meta-value" style="font-weight: 500; font-size: 11.5px; color: var(--text-secondary);">${zone.avoidWindows}</span>
         </div>
-        <div class="meta-label" style="margin-bottom: 6px;">Explore Anchors in ${zone.code} (${zoneSpots.length})</div>
+        <div class="meta-label" style="margin-bottom: 6px;">
+          ${activeActivity ? `${activeActivity.emoji} ${activeActivity.fullLabel} in ${zone.code} (${zoneSpots.length})` : `Explore Anchors in ${zone.code} (${zoneSpots.length})`}
+        </div>
         <div class="spot-list-mini">
           ${zoneSpots.map(s => {
             const meta = AREA_TYPES.find(a => a.id === s.areaType);
@@ -1179,7 +1371,7 @@ function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
             const hInfo = getSpotHeatInfo(s.id, heatRankings);
             return `
               <div class="mini-spot-chip">
-                <span class="heat-dot" style="background:${hInfo ? hInfo.heat.hex : zone.color};" title="Social vibrancy ${hInfo ? hInfo.score : ''}/100"></span>
+                <span class="heat-dot" style="background:${hInfo ? hInfo.heat.hex : (meta ? meta.color : zone.color)};" title="Social vibrancy ${hInfo ? hInfo.score : ''}/100"></span>
                 <button type="button" class="mini-spot-focus" data-focus-spot="${s.id}">
                   ${s.name} <span style="color:var(--text-muted); font-weight:500;">· ${tr.mins}m ${tr.line} · ${meta ? meta.label : s.tag}</span>
                 </button>
@@ -1399,6 +1591,7 @@ function render() {
   renderAreasList(areaEvaluations);
   if (state.sidebarTab === 'insights') renderInsightsPanel(heatRankings);
   renderSelectionDetail(evaluations, areaEvaluations, heatRankings);
+  renderZoneFocusBanner(evaluations);
   renderMobileSpotCard(evaluations);
   renderAssistant();
 
@@ -1409,6 +1602,7 @@ function render() {
     heatRankings,
     showHeatRadar: state.showHeatRadar,
     selectedZoneId: state.selectedZoneId,
+    zoneActivityFilter: state.zoneActivityFilter,
     selectedSpotId: state.selectedSpotId,
     selectedHome: state.selectedHome,
     activePlan: state.activePlan,
@@ -1722,16 +1916,41 @@ function bindEvents() {
     const card = e.target.closest('[data-zone-card]');
     if (!card) return;
     const zoneId = card.dataset.zoneCard;
-    callbacks.onSelectZone(zoneId);
-    const zone = ZONES.find(z => z.id === zoneId);
-    if (zone && state.selectedZoneId) {
-      if (state.mapView === 'illustrated') {
-        illustratedMap.focusPoint(zone.labelAnchor[0], zone.labelAnchor[1], state.is3D ? 1.32 : 1.22);
-      } else {
-        streetMap.focusPoint(zone.labelAnchor[0], zone.labelAnchor[1], 13.5);
-      }
-    }
+    callbacks.onSelectZone(zoneId, { fromSidebar: true });
   });
+
+  if (el.zoneFocusBanner) {
+    el.zoneFocusBanner.addEventListener('click', (e) => {
+      const actBtn = e.target.closest('[data-zfb-activity]');
+      if (actBtn) {
+        setZoneActivityFocus(actBtn.dataset.zfbActivity);
+        return;
+      }
+      const actionBtn = e.target.closest('[data-zfb-action]');
+      if (!actionBtn) return;
+      const act = actionBtn.dataset.zfbAction;
+      if (act === 'close-zone') {
+        callbacks.onClearSelection();
+      } else if (act === 'open-details') {
+        state.sidebarTab = 'zones';
+        state.mobileSheet = 'zones';
+        render();
+      } else if (act === 'ask-oriol') {
+        const zone = ZONES.find(z => z.id === state.selectedZoneId);
+        const areaMeta = state.zoneActivityFilter ? AREA_TYPES.find(a => a.id === state.zoneActivityFilter) : null;
+        state.guideMode = 'chat';
+        state.assistantOpen = true;
+        if (isMobileViewport()) state.mobileSheet = 'guide';
+        render();
+        if (zone) {
+          const prompt = areaMeta
+            ? `Build a ${areaMeta.label.toLowerCase()} plan in ${zone.name} (${zone.code}) right now from La Pau`
+            : `What are the best activities in ${zone.name} (${zone.code}) right now from La Pau?`;
+          sendChatMessage(prompt);
+        }
+      }
+    });
+  }
 
   el.areasList.addEventListener('click', (e) => {
     const spotFocus = e.target.closest('[data-area-spot]');
@@ -1770,6 +1989,11 @@ function bindEvents() {
     }
     if (e.target.closest('[data-action="clear-area-filter"]')) {
       toggleAreaTypeFilter('all');
+      return;
+    }
+    const zoneActBtn = e.target.closest('[data-zone-activity]');
+    if (zoneActBtn) {
+      setZoneActivityFocus(zoneActBtn.dataset.zoneActivity, { closeMobileSheet: true });
       return;
     }
     const sparkBtn = e.target.closest('[data-spark-hour]');

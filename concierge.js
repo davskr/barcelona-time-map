@@ -10,7 +10,7 @@ import {
   evaluateAreaType,
   getDaylightState,
   formatHour
-} from './data.js?v=10';
+} from './data.js?v=12';
 
 export const WEEKDAYS = [
   { idx: 0, short: 'Mon', full: 'Monday', dayType: 'workweek' },
@@ -75,7 +75,18 @@ export const TRANSIT_FROM_LA_PAU = {
   'laberint-horta': { mins: 32, route: 'L4 → L3 Mundet', line: 'L4' },
   'pedralbes-gardens': { mins: 37, route: 'L2 → L3 Zona Universitària', line: 'L2' },
   'les-corts-illa': { mins: 31, route: 'L2 → Tram / Bus Diagonal', line: 'L2' },
-  'creueta-coll': { mins: 31, route: 'L4 Alfons X + walk', line: 'L4' }
+  'creueta-coll': { mins: 31, route: 'L4 Alfons X + walk', line: 'L4' },
+  'barceloneta-seafood': { mins: 21, route: 'L4 Barceloneta (direct)', line: 'L4' },
+  'museu-historia-cat': { mins: 20, route: 'L4 Barceloneta (direct)', line: 'L4' },
+  'maremagnum-waterfront': { mins: 23, route: 'L4 Barceloneta + pier walk', line: 'L4' },
+  'palau-musica': { mins: 18, route: 'L4 Urquinaona (direct)', line: 'L4' },
+  'casa-vicens-gracia': { mins: 25, route: 'L2 → L3 Fontana', line: 'L2' },
+  'parc-del-clot': { mins: 10, route: 'L2 Clot (2 stops direct)', line: 'L2' },
+  'cosmocaixa-collserola': { mins: 36, route: 'L2 → FGC Av. Tibidabo', line: 'FGC' },
+  'mirablau-terrace': { mins: 38, route: 'L2 → FGC Av. Tibidabo + 196', line: 'FGC' },
+  'mirador-montjuic-castle': { mins: 30, route: 'L2 Paral·lel + Funicular', line: 'L2' },
+  'salts-montjuic': { mins: 26, route: 'L2 Paral·lel + Funicular', line: 'L2' },
+  'anella-olimpica-loop': { mins: 28, route: 'L2 Paral·lel + Funicular', line: 'L2' }
 };
 
 export function getTransitFromLaPau(spotId) {
@@ -156,7 +167,18 @@ const SPOT_PROFILES = {
   'laberint-horta': { energy: 2, buzz: 1, solo: 5, friends: 4, date: 5, vibes: ['decompress', 'explore'] },
   'pedralbes-gardens': { energy: 1, buzz: 1, solo: 5, friends: 3, date: 4, vibes: ['decompress'] },
   'les-corts-illa': { energy: 2, buzz: 3, solo: 4, friends: 3, date: 3, vibes: ['shop', 'eat'] },
-  'creueta-coll': { energy: 4, buzz: 1, solo: 5, friends: 4, date: 4, vibes: ['move', 'explore'] }
+  'creueta-coll': { energy: 4, buzz: 1, solo: 5, friends: 4, date: 4, vibes: ['move', 'explore'] },
+  'barceloneta-seafood': { energy: 2, buzz: 4, solo: 3, friends: 5, date: 4, vibes: ['eat'] },
+  'museu-historia-cat': { energy: 2, buzz: 2, solo: 5, friends: 3, date: 4, vibes: ['explore', 'decompress'] },
+  'maremagnum-waterfront': { energy: 2, buzz: 3, solo: 4, friends: 4, date: 3, vibes: ['shop', 'decompress'] },
+  'palau-musica': { energy: 2, buzz: 3, solo: 4, friends: 4, date: 5, vibes: ['explore'] },
+  'casa-vicens-gracia': { energy: 2, buzz: 2, solo: 5, friends: 3, date: 4, vibes: ['explore'] },
+  'parc-del-clot': { energy: 2, buzz: 1, solo: 5, friends: 4, date: 3, vibes: ['decompress', 'move'] },
+  'cosmocaixa-collserola': { energy: 2, buzz: 2, solo: 5, friends: 4, date: 4, vibes: ['explore'] },
+  'mirablau-terrace': { energy: 2, buzz: 3, solo: 3, friends: 5, date: 5, vibes: ['eat', 'decompress'] },
+  'mirador-montjuic-castle': { energy: 3, buzz: 3, solo: 4, friends: 4, date: 5, vibes: ['explore', 'move'] },
+  'salts-montjuic': { energy: 1, buzz: 2, solo: 4, friends: 5, date: 5, vibes: ['eat', 'decompress'] },
+  'anella-olimpica-loop': { energy: 4, buzz: 1, solo: 5, friends: 4, date: 3, vibes: ['move'] }
 };
 
 export function getConciergeRecommendations(params) {

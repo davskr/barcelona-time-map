@@ -1445,6 +1445,205 @@ html, body {
   color: var(--text-secondary);
 }
 
+/* Loaded-Area Floating Activity Focus Prompt & Inline Zone Picker */
+.zone-focus-banner {
+  position: absolute;
+  top: 138px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 420;
+  width: min(610px, calc(100% - 140px));
+  background: var(--surface-glass);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 18px;
+  padding: 10px 13px 11px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.32);
+  animation: fadeSlide 0.2s var(--ease-snappy);
+  pointer-events: auto;
+}
+
+.zone-focus-banner.is-hidden {
+  display: none;
+}
+
+.zfb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.zfb-title-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.zfb-zone-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+.zfb-copy {
+  min-width: 0;
+}
+
+.zfb-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.zfb-title .status-pill {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+
+.zfb-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zfb-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.zfb-mini-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.zfb-mini-btn:hover {
+  border-color: #14b8a6;
+  transform: translateY(-1px);
+}
+
+.zfb-ask-btn {
+  background: linear-gradient(135deg, rgba(20, 184, 166, 0.22), rgba(56, 189, 248, 0.2));
+  border-color: rgba(20, 184, 166, 0.45);
+  color: #2dd4bf;
+}
+
+[data-theme="day"] .zfb-ask-btn {
+  color: #0f766e;
+}
+
+.zfb-mob-only {
+  display: none;
+}
+
+.zfb-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.zfb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s var(--ease-snappy);
+  white-space: nowrap;
+}
+
+.zfb-pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--zfb-dot, var(--text-primary));
+}
+
+.zfb-pill.is-active {
+  background: var(--zfb-bg, var(--text-primary));
+  border-color: var(--zfb-bg, var(--text-primary));
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+}
+
+[data-theme="night"] .zfb-pill.is-active:not([style*="--zfb-bg"]) {
+  color: var(--bg-app);
+}
+
+.zfb-count {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  opacity: 0.78;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.18);
+}
+
+.zfb-pill.is-active .zfb-count {
+  background: rgba(255, 255, 255, 0.24);
+  opacity: 1;
+}
+
+.zone-activity-offer {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.mini-reset-link {
+  border: none;
+  background: transparent;
+  color: #38bdf8;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+
+.mini-reset-link:hover {
+  text-decoration: underline;
+}
+
 .chip-btn .chip-dot {
   width: 7px;
   height: 7px;
@@ -3036,6 +3235,42 @@ kbd {
 
   html.is-embedded-phone .mobile-spot-card {
     bottom: 84px;
+  }
+
+  /* Mobile Floating Loaded-Area Activity Focus Prompt above bottom nav */
+  .zone-focus-banner {
+    position: fixed;
+    top: auto;
+    left: 10px;
+    right: 10px;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    transform: none;
+    width: auto;
+    z-index: 555;
+    padding: 10px 11px;
+  }
+
+  html.is-embedded-phone .zone-focus-banner {
+    bottom: 84px;
+  }
+
+  .zone-focus-banner .zfb-mob-only {
+    display: inline-flex;
+  }
+
+  .zone-focus-banner .zfb-title .status-pill {
+    max-width: 96px;
+  }
+
+  .zone-focus-banner .zfb-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .zone-focus-banner .zfb-pills::-webkit-scrollbar {
+    display: none;
   }
 
   /* Bottom iOS Navigation Bar */

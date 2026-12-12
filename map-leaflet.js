@@ -1,7 +1,7 @@
 // Live Street Map Controller (Leaflet + Keyless CartoDB Voyager with Night CSS Filter)
 // Shares the exact same WGS84 zone polygons, area-type districts, spots, and live time-state.
 
-import { BCN_CENTER, ZONES, SPOTS, AREA_TYPES, AREA_DISTRICTS, HOME_LOCATION } from './data.js?v=10';
+import { BCN_CENTER, ZONES, SPOTS, AREA_TYPES, AREA_DISTRICTS, HOME_LOCATION } from './data.js?v=12';
 
 export class LiveStreetMap {
   constructor(container, callbacks) {
@@ -189,6 +189,17 @@ export class LiveStreetMap {
   zoomOut() { if (this.map) this.map.zoomOut(); }
   resetView() { if (this.map) this.map.setView(BCN_CENTER, 13, { animate: true }); }
   focusPoint(lat, lng, zoom = 14) { if (this.map) this.map.setView([lat, lng], zoom, { animate: true }); }
+  focusPoints(latLngList, fallbackZoom = 14) {
+    if (!this.map || !latLngList || !latLngList.length) return;
+    if (latLngList.length === 1) {
+      this.focusPoint(latLngList[0][0], latLngList[0][1], Math.max(fallbackZoom, 15));
+      return;
+    }
+    const L = window.L;
+    if (L) {
+      this.map.fitBounds(L.latLngBounds(latLngList), { padding: [70, 70], maxZoom: 15, animate: true });
+    }
+  }
 
   update({ evaluations, selectedZoneId, selectedSpotId, filterPrimeOnly, activeAreaTypes, isDark }) {
     if (!this.ready) return;
@@ -238,15 +249,16 @@ export class LiveStreetMap {
 
       let fillOpacity = 0.96;
       let opacity = 1;
-      let radius = isSelected ? 10.5 : 7;
+      const isFocusedMatch = Boolean(selectedZoneId && isolatingArea && zoneMatches && typePass);
+      let radius = isSelected ? 10.5 : isFocusedMatch ? 9 : 7;
 
       if (!typePass && !isSelected) { fillOpacity = 0; opacity = 0; }
       else if (!primePass) { fillOpacity = 0.15; opacity = 0.2; }
-      else if (!zoneMatches && !isSelected) { fillOpacity = 0.28; opacity = 0.35; }
+      else if (!zoneMatches && !isSelected) { fillOpacity = isolatingArea ? 0.15 : 0.28; opacity = isolatingArea ? 0.2 : 0.35; }
       else if (isOff && !isSelected) { fillOpacity = 0.35; opacity = 0.42; }
 
       entry.marker.setStyle({ fillOpacity, opacity, radius });
-      if (isSelected) entry.marker.bringToFront();
+      if (isSelected || isFocusedMatch) entry.marker.bringToFront();
     }
   }
 }
