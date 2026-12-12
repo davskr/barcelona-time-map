@@ -14,7 +14,7 @@ import {
   getTimeBrief,
   formatHour,
   formatHour12
-} from './data.js';
+} from './data.js?v=10';
 import {
   WEEKDAYS,
   VIBE_OPTIONS,
@@ -24,8 +24,12 @@ import {
   getTransitFromLaPau,
   getMenuInsights,
   getInitialChatPrompts,
-  handlePlanConversation
-} from './concierge.js';
+  handlePlanConversation,
+  getCityHeatRankings,
+  getSpotHeatInfo,
+  getZoneSparkline,
+  ZONE_TELEMETRY
+} from './concierge.js?v=10';
 import {
   liveProviders,
   fetchAllLiveProviders,
@@ -37,15 +41,15 @@ import {
   buildGoogleMapsMultiStopUrl,
   buildGoogleStreetViewUrl,
   buildAppleMapsDirectionsUrl
-} from './providers.js';
+} from './providers.js?v=10';
 import {
   getSavedGeminiKey,
   saveGeminiKey,
   hasGeminiKey,
   askGeminiConcierge
-} from './gemini-chat.js';
-import { IllustratedMap } from './map-illustrated.js';
-import { LiveStreetMap } from './map-leaflet.js';
+} from './gemini-chat.js?v=10';
+import { IllustratedMap } from './map-illustrated.js?v=10';
+import { LiveStreetMap } from './map-leaflet.js?v=10';
 
 const initialLive = getBarcelonaLiveTime();
 const isEmbeddedPhone = new URLSearchParams(window.location.search).get('embedded') === 'phone';
@@ -69,6 +73,7 @@ const state = {
   selectedAreaTypeId: null,
   selectedHome: false,
   activeAreaTypes: new Set(AREA_TYPES.map(a => a.id)),
+  showHeatRadar: true,
   showClusters: false,
   streetProvider: 'osm',            // 'osm' | 'satellite' | 'topo'
   spotWiki: {},                     // spotId -> wiki summary
@@ -114,6 +119,7 @@ const el = {
   orbitControls: document.getElementById('orbit-controls'),
   btnOrbitLeft: document.getElementById('btn-orbit-left'),
   btnOrbitRight: document.getElementById('btn-orbit-right'),
+  btnToggleHeat: document.getElementById('btn-toggle-heat'),
   btnToggleClusters: document.getElementById('btn-toggle-clusters'),
   btnToggleCadence: document.getElementById('btn-toggle-cadence'),
   btnWeatherPill: document.getElementById('btn-weather-pill'),
@@ -390,7 +396,7 @@ function initAssistantControls() {
   });
 }
 
-function renderInsightsPanel() {
+function renderInsightsPanel(heatRankings) {
   const ins = getMenuInsights({
     dayIndex: state.dayIndex,
     dayType: state.dayType,
@@ -401,6 +407,27 @@ function renderInsightsPanel() {
   const mar = liveProviders.marine;
   const air = liveProviders.airQuality;
   const homeBicing = getNearbyBicingSummary(HOME_LOCATION.lat, HOME_LOCATION.lng, 550);
+
+  const heatBoardHtml = `
+    <div class="insight-card">
+      <div class="insight-title">
+        <span>🔥 City Social Heat Radar (Live Rank)</span>
+        <span style="color:#f97316;">Yellow → Red</span>
+      </div>
+      ${heatRankings.slice(0, 6).map(h => `
+        <button type="button" class="heat-rank-row" data-insight-spot="${h.spotId}">
+          <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+            <span class="heat-rank-pill" style="background:${h.heat.hex}; color:${h.heat.tier === 'yellow' ? '#14191f' : '#ffffff'};">#${h.rank}</span>
+            <div style="min-width:0;">
+              <div style="font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${h.name}</div>
+              <div style="font-size:10px; color:var(--text-muted);">${h.heat.label} (${h.score}/100) · Zone ${h.zone} · ${h.transit.mins}m ${h.transit.line}</div>
+            </div>
+          </div>
+          <span style="font-weight:700; color:${h.heat.hex};">→</span>
+        </button>
+      `).join('')}
+    </div>
+  `;
 
   const liveFeedsHtml = `
     <div class="insight-card">
@@ -438,7 +465,7 @@ function renderInsightsPanel() {
     </div>
   `;
 
-  el.insightsPanel.innerHTML = liveFeedsHtml + `
+  el.insightsPanel.innerHTML = heatBoardHtml + liveFeedsHtml + `
     <div class="insight-card">
       <div class="insight-title">
         <span>Daylight & Access Clocks</span>
@@ -894,7 +921,7 @@ function renderAreasList(areaEvaluations) {
   }).join('');
 }
 
-function renderSelectionDetail(evaluations, areaEvaluations) {
+function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
   if (state.selectedHome) {
     const nearest = [...SPOTS]
       .map(s => ({ spot: s, transit: getTransitFromLaPau(s.id) }))
@@ -948,6 +975,7 @@ function renderSelectionDetail(evaluations, areaEvaluations) {
     const transit = getTransitFromLaPau(spot.id);
     const ev = evaluations[spot.zone];
     const bicing = getNearbyBicingSummary(spot.lat, spot.lng, 500);
+    const heatInfo = getSpotHeatInfo(spot.id, heatRankings);
     const wiki = state.spotWiki[spot.id];
     const nearby = state.spotNearby[spot.id];
 
@@ -1006,12 +1034,14 @@ function renderSelectionDetail(evaluations, areaEvaluations) {
             <span class="meta-value">${transit.route}</span>
           </div>
           <div class="meta-box">
-            <span class="meta-label">Now (${formatHour(state.hour)})</span>
-            <span class="meta-value">${ev.statusLabel}</span>
+            <span class="meta-label">Social Heat Now</span>
+            <span class="meta-value" style="color:${heatInfo ? heatInfo.heat.hex : 'var(--text-primary)'}">
+              ${heatInfo ? `🔥 ${heatInfo.rank ? `#${heatInfo.rank} City · ` : ''}${heatInfo.score}/100 (${heatInfo.heat.label})` : ev.statusLabel}
+            </span>
           </div>
           <div class="meta-box">
-            <span class="meta-label">${bicing ? 'Live Bicing (500m)' : 'Best Window'}</span>
-            <span class="meta-value">${bicing ? `🚲 ${bicing.totalBikes} bikes · ${bicing.totalSlots} docks` : spot.bestLabel}</span>
+            <span class="meta-label">${bicing ? 'Live Bicing (500m)' : 'Elevation / Lighting'}</span>
+            <span class="meta-value">${bicing ? `🚲 ${bicing.totalBikes} bikes (${bicing.totalEbikes}e) · ${bicing.totalSlots} docks` : `${spot.elevation * 5}m · ${spot.litAtNight ? 'Lit' : 'Daylight'}`}</span>
           </div>
         </div>
         <div class="ext-actions-row">
@@ -1076,7 +1106,14 @@ function renderSelectionDetail(evaluations, areaEvaluations) {
   if (state.selectedZoneId) {
     const zone = ZONES.find(z => z.id === state.selectedZoneId);
     const ev = evaluations[zone.id];
+    const tel = ZONE_TELEMETRY[zone.id] || { elevationRange: '—', bestMetro: '—', barris: [] };
     const zoneSpots = SPOTS.filter(s => s.zone === zone.id);
+    const zoneHubs = heatRankings.filter(h => h.zone === zone.id);
+    const hottestHub = zoneHubs[0];
+    const spark = getZoneSparkline(zone.id, state.dayType, state.season);
+    const zoneBicing = getNearbyBicingSummary(zone.labelAnchor[0], zone.labelAnchor[1], 1400);
+    const currentBin = Math.round(state.hour);
+
     el.selectionDetail.classList.remove('is-hidden');
     el.selectionDetail.innerHTML = `
       <div class="detail-card" style="border-color: ${zone.color}">
@@ -1092,12 +1129,42 @@ function renderSelectionDetail(evaluations, areaEvaluations) {
         <p class="detail-body">${zone.coreThesis}</p>
         <div class="detail-meta-grid">
           <div class="meta-box">
-            <span class="meta-label">Crowd Wave</span>
-            <span class="meta-value">${ev.crowd}</span>
+            <span class="meta-label">Social Heat Peak</span>
+            <span class="meta-value" style="color:${hottestHub ? hottestHub.heat.hex : 'var(--text-primary)'}">
+              ${hottestHub ? `🔥 #${hottestHub.rank} City · ${hottestHub.score}/100` : ev.crowd}
+            </span>
           </div>
           <div class="meta-box">
-            <span class="meta-label">Visibility</span>
-            <span class="meta-value">${ev.light}</span>
+            <span class="meta-label">From La Pau</span>
+            <span class="meta-value" style="color:#f43f5e">${tel.bestMetro}</span>
+          </div>
+          <div class="meta-box">
+            <span class="meta-label">Elevation Band</span>
+            <span class="meta-value">${tel.elevationRange}</span>
+          </div>
+          <div class="meta-box">
+            <span class="meta-label">${zoneBicing ? 'Live Bicing Pool' : 'Visibility'}</span>
+            <span class="meta-value">${zoneBicing ? `🚲 ${zoneBicing.totalBikes} bikes (${zoneBicing.totalEbikes}e)` : ev.light}</span>
+          </div>
+        </div>
+        <div class="sparkline-box">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="meta-label">24h Zone Usability Curve (Tap Hour)</span>
+            <span style="font-family:var(--font-mono); font-size:9px; color:var(--text-muted);">${state.dayType === 'weekend' ? 'Weekend' : 'Workweek'} · ${state.season}</span>
+          </div>
+          <div class="sparkline-bars">
+            ${spark.map(pt => `
+              <button type="button" class="spark-col" data-spark-hour="${pt.hour}" title="${formatHour(pt.hour)} · Score ${pt.score}/100">
+                <span class="spark-bar" style="height:${Math.max(12, Math.round(pt.score * 0.34))}px; background:${zone.color}; opacity:${Math.abs(pt.hour - currentBin) <= 1 ? 1 : 0.45};"></span>
+                <span class="spark-lbl">${String(pt.hour).padStart(2, '0')}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+        <div class="meta-box" style="margin-bottom: 10px;">
+          <span class="meta-label">Neighborhoods (Barris) Inside ${zone.code}</span>
+          <div class="barri-chips">
+            ${tel.barris.map(b => `<span class="barri-chip">${b}</span>`).join('')}
           </div>
         </div>
         <div class="meta-box" style="margin-bottom: 10px;">
@@ -1108,14 +1175,16 @@ function renderSelectionDetail(evaluations, areaEvaluations) {
         <div class="spot-list-mini">
           ${zoneSpots.map(s => {
             const meta = AREA_TYPES.find(a => a.id === s.areaType);
+            const tr = getTransitFromLaPau(s.id);
+            const hInfo = getSpotHeatInfo(s.id, heatRankings);
             return `
-              <button type="button" class="spot-row-btn" data-focus-spot="${s.id}">
-                <span>
-                  <span class="spot-row-name">${s.name}</span>
-                  <span class="spot-row-tag">${meta ? meta.label : s.tag} · ${s.bestLabel}</span>
-                </span>
-                <span style="color: ${meta ? meta.color : zone.color}; font-weight: 700;">→</span>
-              </button>
+              <div class="mini-spot-chip">
+                <span class="heat-dot" style="background:${hInfo ? hInfo.heat.hex : zone.color};" title="Social vibrancy ${hInfo ? hInfo.score : ''}/100"></span>
+                <button type="button" class="mini-spot-focus" data-focus-spot="${s.id}">
+                  ${s.name} <span style="color:var(--text-muted); font-weight:500;">· ${tr.mins}m ${tr.line} · ${meta ? meta.label : s.tag}</span>
+                </button>
+                <a class="mini-gmaps-link" href="${buildGoogleMapsPlaceUrl(s.name, s.lat, s.lng)}" target="_blank" rel="noopener noreferrer">Maps ↗</a>
+              </div>
             `;
           }).join('')}
         </div>
@@ -1232,6 +1301,12 @@ function renderMobileSpotCard(evaluations) {
 function render() {
   const evaluations = getEvaluations();
   const areaEvaluations = getAreaEvaluations();
+  const heatRankings = getCityHeatRankings({
+    dayIndex: state.dayIndex,
+    dayType: state.dayType,
+    season: state.season,
+    hour: state.hour
+  });
   const daylight = getDaylightState(state.season, state.hour);
   const brief = getTimeBrief(state.dayType, state.season, state.hour);
   const seasonObj = SEASONS[state.season];
@@ -1256,6 +1331,7 @@ function render() {
   // Toggles
   el.btnWinter.classList.toggle('is-active', state.season === 'winter');
   el.btnSummer.classList.toggle('is-active', state.season === 'summer');
+  if (el.btnToggleHeat) el.btnToggleHeat.classList.toggle('is-active', state.showHeatRadar);
   el.btnToggleClusters.classList.toggle('is-active', state.showClusters);
   el.btnToggleCadence.classList.toggle('is-active', state.showCadence);
   el.btnTogglePrime.classList.toggle('is-active', state.filterPrimeOnly);
@@ -1321,8 +1397,8 @@ function render() {
   // Sidebar & Assistant
   renderZonesList(evaluations);
   renderAreasList(areaEvaluations);
-  if (state.sidebarTab === 'insights') renderInsightsPanel();
-  renderSelectionDetail(evaluations, areaEvaluations);
+  if (state.sidebarTab === 'insights') renderInsightsPanel(heatRankings);
+  renderSelectionDetail(evaluations, areaEvaluations, heatRankings);
   renderMobileSpotCard(evaluations);
   renderAssistant();
 
@@ -1330,6 +1406,8 @@ function render() {
   illustratedMap.update({
     evaluations,
     areaEvaluations,
+    heatRankings,
+    showHeatRadar: state.showHeatRadar,
     selectedZoneId: state.selectedZoneId,
     selectedSpotId: state.selectedSpotId,
     selectedHome: state.selectedHome,
@@ -1484,6 +1562,9 @@ function bindEvents() {
     });
   }
 
+  if (el.btnToggleHeat) {
+    el.btnToggleHeat.addEventListener('click', () => { state.showHeatRadar = !state.showHeatRadar; render(); });
+  }
   el.btnToggleClusters.addEventListener('click', () => { state.showClusters = !state.showClusters; render(); });
 
   // Live weather pill opens Insights live feeds
@@ -1689,6 +1770,14 @@ function bindEvents() {
     }
     if (e.target.closest('[data-action="clear-area-filter"]')) {
       toggleAreaTypeFilter('all');
+      return;
+    }
+    const sparkBtn = e.target.closest('[data-spark-hour]');
+    if (sparkBtn) {
+      stopPlayback();
+      exitLiveMode();
+      state.hour = parseFloat(sparkBtn.dataset.sparkHour);
+      render();
       return;
     }
     const focusBtn = e.target.closest('[data-focus-spot]');

@@ -10,7 +10,7 @@ import {
   evaluateAreaType,
   getDaylightState,
   formatHour
-} from './data.js';
+} from './data.js?v=10';
 
 export const WEEKDAYS = [
   { idx: 0, short: 'Mon', full: 'Monday', dayType: 'workweek' },
@@ -653,3 +653,165 @@ export function handlePlanConversation(userText, context, currentPlan) {
     followUps
   };
 }
+
+
+// ================= CITY-WIDE SOCIAL VIBRANCY HEAT RADAR ENGINE =================
+// Ranks Barcelona's social hubs across the entire city for any (dayIndex, dayType, season, hour).
+// Heat ramp: Yellow (45-64) -> Orange (65-82) -> Red (83-100).
+
+export const SOCIAL_HUBS = [
+  { id: 'hub-born', name: 'El Born & Passeig del Born', zone: 'B', spotId: 'el-born', lat: 41.3845, lng: 2.1828, radius: 34, elevation: 5, profile: 'evening-peak' },
+  { id: 'hub-gotic-raval', name: 'Barri Gòtic & El Raval', zone: 'B', spotId: 'gotic-raval', lat: 41.3822, lng: 2.1725, radius: 38, elevation: 5, profile: 'all-day-night' },
+  { id: 'hub-gracia', name: 'Vila de Gràcia Plazas', zone: 'C', spotId: 'gracia-plazas', lat: 41.4038, lng: 2.1572, radius: 34, elevation: 9, profile: 'plaza-social' },
+  { id: 'hub-sant-antoni', name: 'Sant Antoni & Parlament', zone: 'C', spotId: 'sant-antoni', lat: 41.3778, lng: 2.1618, radius: 30, elevation: 5, profile: 'vermouth-dinner' },
+  { id: 'hub-poble-sec', name: 'Poble-sec & Carrer Blai', zone: 'C', spotId: 'poble-sec', lat: 41.3728, lng: 2.1625, radius: 28, elevation: 7, profile: 'evening-tapas' },
+  { id: 'hub-eixample', name: 'Eixample · Enric Granados', zone: 'B', spotId: 'enric-granados', lat: 41.3912, lng: 2.1592, radius: 34, elevation: 6, profile: 'dining-commerce' },
+  { id: 'hub-pg', name: 'Passeig de Gràcia & Catalunya', zone: 'B', spotId: 'passeig-de-gracia', lat: 41.3902, lng: 2.1678, radius: 36, elevation: 6, profile: 'shopping-day' },
+  { id: 'hub-barceloneta', name: 'Barceloneta Beachfront', zone: 'A', spotId: 'barceloneta-w', lat: 41.3775, lng: 2.1905, radius: 34, elevation: 2, profile: 'beach-day' },
+  { id: 'hub-port-olimpic', name: 'Port Olímpic & Marina', zone: 'A', spotId: 'port-olimpic', lat: 41.3873, lng: 2.1965, radius: 28, elevation: 2, profile: 'marina-late' },
+  { id: 'hub-poblenou', name: 'Rambla del Poblenou & 22@', zone: 'C', spotId: 'poblenou-rambla', lat: 41.4018, lng: 2.1995, radius: 32, elevation: 4, profile: 'coastal-village' },
+  { id: 'hub-sagrada', name: 'Sagrada Família Quarter', zone: 'B', spotId: 'sagrada-familia', lat: 41.4036, lng: 2.1744, radius: 30, elevation: 8, profile: 'tourist-day' },
+  { id: 'hub-sants', name: 'Sants & Plaça d’Osca', zone: 'C', spotId: 'sants-osca', lat: 41.3755, lng: 2.1365, radius: 26, elevation: 6, profile: 'local-steady' },
+  { id: 'hub-clot', name: 'El Clot Market & Squares', zone: 'C', spotId: 'el-clot-square', lat: 41.4090, lng: 2.1885, radius: 24, elevation: 5, profile: 'local-steady' },
+  { id: 'hub-ciutadella', name: 'Parc de la Ciutadella', zone: 'E', spotId: 'ciutadella-park', lat: 41.3881, lng: 2.1869, radius: 28, elevation: 3, profile: 'park-day' },
+  { id: 'hub-montjuic', name: 'Montjuïc & MNAC Terraces', zone: 'E', spotId: 'montjuic-gardens', lat: 41.3672, lng: 2.1585, radius: 34, elevation: 28, profile: 'park-day' },
+  { id: 'hub-bunkers', name: 'Bunkers del Carmel', zone: 'D', spotId: 'bunkers-carmel', lat: 41.4191, lng: 2.1617, radius: 26, elevation: 46, profile: 'sunset-viewpoint' }
+];
+
+export function heatColorFromScore(score) {
+  // Yellow (45-64) -> Orange (65-82) -> Red (83-100)
+  if (score >= 83) return { hex: '#ef4444', glow: '#dc2626', tier: 'red', label: 'Peak Buzz' };
+  if (score >= 65) return { hex: '#f97316', glow: '#ea580c', tier: 'orange', label: 'Vibrant' };
+  if (score >= 42) return { hex: '#facc15', glow: '#eab308', tier: 'yellow', label: 'Warming Up' };
+  return { hex: '#64748b', glow: '#475569', tier: 'calm', label: 'Quiet' };
+}
+
+function computeHubIntensity(hub, { dayIndex, dayType, season, hour }) {
+  const s = SEASONS[season] || SEASONS.winter;
+  const isWknd = dayType === 'weekend';
+  const isFriOrSatNight = (dayIndex === 4 || dayIndex === 5) && hour >= 19.5;
+  const isSunday = dayIndex === 6;
+  const isSummer = season === 'summer';
+  const pastSunset = hour >= s.sunset;
+
+  let v = 18;
+  switch (hub.profile) {
+    case 'evening-peak': // El Born
+      if (hour >= 19.5) v = isFriOrSatNight ? 97 : isWknd ? 86 : 82;
+      else if (hour >= 12.5 && hour < 19.5) v = isWknd ? 82 : 66;
+      else v = 32;
+      break;
+    case 'all-day-night': // Gòtic & Raval
+      if (hour >= 19.5) v = isFriOrSatNight ? 95 : isWknd ? 84 : 76;
+      else if (hour >= 11.0 && hour < 19.5) v = isWknd ? 94 : 84;
+      else v = 38;
+      break;
+    case 'plaza-social': // Vila de Gràcia
+      if (hour >= 18.5) v = isFriOrSatNight ? 93 : isWknd ? 85 : 83;
+      else if (hour >= 12.0 && hour < 18.5) v = isWknd ? 86 : 68;
+      else v = 40;
+      break;
+    case 'vermouth-dinner': // Sant Antoni
+      if (hour >= 19.0) v = isFriOrSatNight ? 85 : 78;
+      else if (hour >= 12.0 && hour < 16.5) v = isWknd ? 90 : 68;
+      else if (hour >= 16.5 && hour < 19.0) v = 64;
+      else v = 42;
+      break;
+    case 'evening-tapas': // Poble-sec / Blai
+      if (hour >= 19.0) v = isFriOrSatNight ? 90 : isWknd ? 80 : 75;
+      else if (hour >= 13.0 && hour < 16.5) v = isWknd ? 72 : 54;
+      else v = 28;
+      break;
+    case 'dining-commerce': // Eixample Enric Granados
+      if (hour >= 19.0 && hour <= 22.5) v = isFriOrSatNight ? 86 : 80;
+      else if (hour >= 11.0 && hour < 19.0) v = isWknd ? 76 : 78;
+      else v = 38;
+      break;
+    case 'shopping-day': // Passeig de Gràcia
+      if (hour >= 11.0 && hour < 20.5) v = isSunday ? 58 : isWknd ? 94 : 86;
+      else if (hour >= 20.5) v = isFriOrSatNight ? 68 : 50;
+      else v = 34;
+      break;
+    case 'beach-day': // Barceloneta
+      if (hour >= 11.5 && hour < 17.5) v = isWknd ? (isSummer ? 99 : 92) : (isSummer ? 86 : 68);
+      else if (hour >= 7.5 && hour < 11.5) v = isWknd ? 64 : 52;
+      else if (hour >= 17.5 && hour < 21.5) v = isSummer ? 84 : 54;
+      else v = isFriOrSatNight ? 58 : 34;
+      break;
+    case 'marina-late': // Port Olímpic
+      if (hour >= 21.0) v = isFriOrSatNight ? 84 : 58;
+      else if (hour >= 12.5 && hour < 21.0) v = isWknd ? 76 : 56;
+      else v = 30;
+      break;
+    case 'coastal-village': // Rambla del Poblenou
+      if (hour >= 18.5 && hour <= 22.5) v = isFriOrSatNight ? 78 : 70;
+      else if (hour >= 12.0 && hour < 18.5) v = isWknd ? 76 : 64;
+      else v = 36;
+      break;
+    case 'tourist-day': // Sagrada Família
+      if (hour >= 10.0 && hour < 18.5) v = isWknd ? 96 : 88;
+      else if (hour >= 18.5 && hour < 21.5) v = 60;
+      else v = 32;
+      break;
+    case 'local-steady': // Sants / El Clot
+      if (hour >= 18.5 && hour <= 22.0) v = isFriOrSatNight ? 66 : 58;
+      else if (hour >= 12.0 && hour < 16.0) v = isWknd ? 68 : 54;
+      else v = 32;
+      break;
+    case 'park-day': // Ciutadella / Montjuïc
+      if (pastSunset || hour < s.sunrise) v = 16;
+      else if (hour >= 11.0 && hour < s.sunset - 0.5) v = isWknd ? 76 : 54;
+      else v = 46;
+      break;
+    case 'sunset-viewpoint': // Bunkers
+      if (hour >= s.bunkersClose) v = 10;
+      else if (hour >= s.bunkersClose - 1.5) v = isWknd ? 88 : 74;
+      else if (hour >= 10.0) v = isWknd ? 64 : 44;
+      else v = 24;
+      break;
+  }
+
+  return Math.max(8, Math.min(99, Math.round(v)));
+}
+
+/**
+ * Returns all Barcelona social hubs ranked #1..#16 by live social vibrancy right now.
+ */
+export function getCityHeatRankings(context) {
+  const list = SOCIAL_HUBS.map(hub => {
+    const score = computeHubIntensity(hub, context);
+    const heat = heatColorFromScore(score);
+    const transit = getTransitFromLaPau(hub.spotId);
+    return { ...hub, score, heat, transit };
+  }).sort((a, b) => b.score - a.score);
+
+  return list.map((item, idx) => ({ ...item, rank: idx + 1 }));
+}
+
+export function getSpotHeatInfo(spotId, rankings) {
+  const found = rankings.find(r => r.spotId === spotId);
+  if (found) return found;
+  // Fall back to same-zone average
+  const spot = SPOTS.find(s => s.id === spotId);
+  if (!spot) return null;
+  const sameZone = rankings.filter(r => r.zone === spot.zone);
+  if (!sameZone.length) return null;
+  const avg = Math.round(sameZone.reduce((s, x) => s + x.score, 0) / sameZone.length);
+  return { score: avg, rank: null, heat: heatColorFromScore(avg) };
+}
+
+export function getZoneSparkline(zoneId, dayType, season) {
+  const hours = [7, 9, 11, 13, 15, 17, 19, 21, 23];
+  return hours.map(h => {
+    const ev = evaluateZone(zoneId, dayType, season, h + 0.25);
+    return { hour: h, score: ev.score, status: ev.status };
+  });
+}
+
+export const ZONE_TELEMETRY = {
+  A: { elevationRange: '0–8m Sea Level', bestMetro: 'L4 Direct (12–22m)', barris: ['Barceloneta', 'Vila Olímpica', 'Bogatell', 'Mar Bella', 'Fòrum'] },
+  B: { elevationRange: '6–35m Urban Grid', bestMetro: 'L2 / L4 Direct (14–21m)', barris: ['Eixample Dreta', 'Eixample Esquerra', 'El Born', 'Barri Gòtic', 'El Raval'] },
+  C: { elevationRange: '12–95m Middle Band', bestMetro: 'L2 / L4 Direct (11–24m)', barris: ['Poblenou', 'El Clot', 'La Pau', 'Vila de Gràcia', 'Sant Antoni', 'Poble-sec', 'Sarrià', 'Sants', 'Horta'] },
+  D: { elevationRange: '240–512m Ridge Crest', bestMetro: 'L2 → FGC (38–46m)', barris: ['Collserola', 'Tibidabo', 'Vallvidrera', 'Turó de la Rovira', 'Creueta del Coll'] },
+  E: { elevationRange: '5–185m Green Anchors', bestMetro: 'L4 / L2 (10–28m)', barris: ['Diagonal Mar', 'Ciutadella', 'Montjuïc', 'Park Güell', 'Guinardó', 'Laberint d’Horta', 'Pedralbes'] }
+};

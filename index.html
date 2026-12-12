@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
 
-  <link rel="stylesheet" href="./styles.css?v=9" />
+  <link rel="stylesheet" href="./styles.css?v=10" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -46,6 +46,10 @@
               <button id="btn-view-3d" class="seg-btn" type="button" title="Tilt into 3D diorama like Apple Maps (Shortcut: 3)">3D</button>
               <button id="btn-view-street" class="seg-btn" type="button" title="True North live streets">Streets</button>
             </div>
+
+            <button id="btn-toggle-heat" class="chip-btn chip-heat is-active" type="button" title="Toggle pulsing social vibrancy heat radar (Yellow → Orange → Red)">
+              🔥 Heat
+            </button>
 
             <button id="btn-toggle-clusters" class="chip-btn" type="button" title="Highlight activity cluster zones on map">
               <span class="chip-dot"></span>Clusters
@@ -421,6 +425,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=9"></script>
+  <script type="module" src="./app.js?v=11"></script>
 </body>
 </html>

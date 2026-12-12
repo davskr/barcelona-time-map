@@ -1,7 +1,7 @@
 // Live Street Map Controller (Leaflet + Keyless CartoDB Voyager with Night CSS Filter)
 // Shares the exact same WGS84 zone polygons, area-type districts, spots, and live time-state.
 
-import { BCN_CENTER, ZONES, SPOTS, AREA_TYPES, AREA_DISTRICTS, HOME_LOCATION } from './data.js';
+import { BCN_CENTER, ZONES, SPOTS, AREA_TYPES, AREA_DISTRICTS, HOME_LOCATION } from './data.js?v=10';
 
 export class LiveStreetMap {
   constructor(container, callbacks) {

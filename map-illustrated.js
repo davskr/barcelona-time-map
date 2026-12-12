@@ -17,8 +17,8 @@ import {
   HOME_LOCATION,
   GEO_BASEMAP,
   CADENCE_ARCS
-} from './data.js';
-import { getTransitFromLaPau } from './concierge.js';
+} from './data.js?v=10';
+import { getTransitFromLaPau } from './concierge.js?v=10';
 
 const ORIGIN_LAT = 41.392;
 const ORIGIN_LNG = 2.168;
@@ -130,8 +130,8 @@ function buildIllustrativeCityFabric() {
         wx: gx,
         wy: gy,
         size: 14.8 + rand() * 1.8,
-        baseZ: gy < -10 ? 5.5 : 2.5,
-        height: 9.0 + rand() * 7.2,
+        baseZ: gy < -10 ? 4.5 : 2.0,
+        height: 4.0 + rand() * 3.1,
         warmth: rand(),
         hasWindows: rand() > 0.2
       });
@@ -153,8 +153,8 @@ function buildIllustrativeCityFabric() {
         wx: gx + (rand() - 0.5) * 3.5,
         wy: gy + (rand() - 0.5) * 3.5,
         size: 7.8 + rand() * 3.2,
-        baseZ: 2,
-        height: 7.0 + rand() * 5.0,
+        baseZ: 1.8,
+        height: 3.6 + rand() * 2.7,
         warmth: 0.76 + rand() * 0.24,
         hasWindows: rand() > 0.28
       });
@@ -179,8 +179,8 @@ function buildIllustrativeCityFabric() {
           wx: gx + (rand() - 0.5) * 3.5,
           wy: gy + (rand() - 0.5) * 3.5,
           size: 10 + rand() * 3.5,
-          baseZ: pIdx === 3 ? 12 : 4,
-          height: 6.5 + rand() * 5.8,
+          baseZ: pIdx === 3 ? 11 : 3.2,
+          height: 3.5 + rand() * 2.8,
           warmth: 0.55 + rand() * 0.45,
           hasWindows: rand() > 0.24
         });
@@ -1767,6 +1767,50 @@ export class IllustratedMap {
       });
     }
 
+    // 6b. Pulsing Social Vibrancy Heat Radar (Yellow -> Orange -> Red ranked across city!)
+    if (st.showHeatRadar && Array.isArray(st.heatRankings)) {
+      ctx.save();
+      st.heatRankings.forEach((hub, idx) => {
+        if (hub.score < 42) return;
+        const [wx, wy] = latLngToWorld([hub.lat, hub.lng]);
+        const p = this.project(wx, wy, (hub.elevation || 4) * is3DAmount + 2.5);
+        const intensity = clamp((hub.score - 40) / 60, 0.15, 1.0);
+        const baseR = hub.radius * p.scale * (0.72 + intensity * 0.46);
+        const col = hub.heat.hex;
+
+        // Soft glowing heat bloom gradient (foreshortened cleanly into an ellipse in 3D!)
+        const rx = baseR;
+        const ry = baseR * Math.max(0.42, Math.cos(this.camera.pitch));
+        ctx.save();
+        ctx.translate(p.sx, p.sy);
+        ctx.scale(1, ry / Math.max(1, rx));
+        const grad = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+        grad.addColorStop(0, rgba(col, 0.34 + intensity * 0.22));
+        grad.addColorStop(0.52, rgba(col, 0.16 + intensity * 0.12));
+        grad.addColorStop(1, rgba(col, 0));
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Expanding animated radar pulse ring(s): faster & double-wave for hot Red hubs!
+        const speed = hub.heat.tier === 'red' ? 0.00058 : hub.heat.tier === 'orange' ? 0.00044 : 0.00032;
+        const waveCount = hub.heat.tier === 'red' ? 2 : 1;
+        for (let w = 0; w < waveCount; w++) {
+          const phase = ((ts * speed + idx * 0.27 + w * 0.5) % 1);
+          const ringR = rx * (0.28 + phase * 0.85);
+          const alpha = (1 - phase) * (hub.heat.tier === 'red' ? 0.78 : hub.heat.tier === 'orange' ? 0.62 : 0.45);
+          ctx.strokeStyle = rgba(col, alpha);
+          ctx.lineWidth = (hub.heat.tier === 'red' ? 2.4 : 1.7);
+          ctx.beginPath();
+          ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+
     // 7. Depth-Sorted 3D Buildings, Trees & Hero Landmarks
     const renderables = [];
     this.fabric.blocks.forEach(b => renderables.push({ depth: this.project(b.wx, b.wy, b.baseZ).depth, kind: 'block', data: b }));
@@ -2041,6 +2085,34 @@ export class IllustratedMap {
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillText(txt, p.sx + 7, p.sy);
+        placedBoxes.push(box);
+      });
+      ctx.restore();
+    }
+
+    // 14b. Top 3 City Social Heat Rank Micro-Badges (#1, #2, #3) when Heat Radar is active
+    if (st.showHeatRadar && Array.isArray(st.heatRankings)) {
+      ctx.save();
+      st.heatRankings.slice(0, 3).forEach(hub => {
+        if (hub.score < 50) return;
+        const [wx, wy] = latLngToWorld([hub.lat, hub.lng]);
+        const p = this.project(wx, wy, (hub.elevation || 4) * is3DAmount + 18 * is3DAmount);
+        const tag = `#${hub.rank} · ${hub.score}`;
+        ctx.font = '700 9px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(tag).width + 12;
+        const box = { x: p.sx - tw / 2, y: p.sy - 26, w: tw, h: 16 };
+        if (placedBoxes.some(b => boxesOverlap(b, box, 2))) return;
+
+        this._drawRoundRect(ctx, box.x, box.y, box.w, box.h, 8);
+        ctx.fillStyle = hub.heat.hex;
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = hub.heat.tier === 'yellow' ? '#14191f' : '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tag, p.sx, box.y + 8);
         placedBoxes.push(box);
       });
       ctx.restore();
