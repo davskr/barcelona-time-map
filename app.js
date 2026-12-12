@@ -21,7 +21,10 @@ import {
   SETTING_OPTIONS,
   getBarcelonaLiveTime,
   getConciergeRecommendations,
-  getTransitFromLaPau
+  getTransitFromLaPau,
+  getMenuInsights,
+  getInitialChatPrompts,
+  handlePlanConversation
 } from './concierge.js';
 import { IllustratedMap } from './map-illustrated.js';
 import { LiveStreetMap } from './map-leaflet.js';
@@ -58,6 +61,10 @@ const state = {
   mobileSheet: null,
   // Assistant Pop-up Widget state (open by default on desktop, closed on mobile until tapped)
   assistantOpen: !isMobileViewport(),
+  guideMode: 'quick',               // 'quick' | 'chat'
+  activePlan: null,                 // multi-stop plan drawn on map from Plan Chat
+  chatHistory: [],                  // [{ role: 'bot'|'user', text, plan? }]
+  chatPrompts: [],
   assistant: {
     vibe: 'any',
     setting: 'solo',
@@ -127,8 +134,18 @@ const el = {
   selectionDetail: document.getElementById('selection-detail-container'),
   tabZones: document.getElementById('tab-zones'),
   tabAreas: document.getElementById('tab-areas'),
+  tabInsights: document.getElementById('tab-insights'),
   zonesList: document.getElementById('zones-list'),
   areasList: document.getElementById('areas-list'),
+  insightsPanel: document.getElementById('insights-panel'),
+  guideTabQuick: document.getElementById('guide-tab-quick'),
+  guideTabChat: document.getElementById('guide-tab-chat'),
+  assistantQuickView: document.getElementById('assistant-quick-view'),
+  assistantChatView: document.getElementById('assistant-chat-view'),
+  chatMessages: document.getElementById('chat-messages'),
+  chatPrompts: document.getElementById('chat-prompts'),
+  chatForm: document.getElementById('chat-form'),
+  chatInput: document.getElementById('chat-input'),
   matrixModal: document.getElementById('matrix-modal'),
   matrixBody: document.getElementById('matrix-body'),
   matrixSubtitle: document.getElementById('matrix-subtitle'),
@@ -327,11 +344,163 @@ function initAssistantControls() {
   });
 }
 
+function renderInsightsPanel() {
+  const ins = getMenuInsights({
+    dayIndex: state.dayIndex,
+    dayType: state.dayType,
+    season: state.season,
+    hour: state.hour
+  });
+
+  el.insightsPanel.innerHTML = `
+    <div class="insight-card">
+      <div class="insight-title">
+        <span>Daylight & Access Clocks</span>
+        <span class="status-pill status-${ins.daylightTone}">${ins.dayFull}</span>
+      </div>
+      <div style="font-size:12.5px; font-weight:700; color:var(--text-primary);">${ins.daylightStatus}</div>
+      <div class="gate-grid">
+        ${ins.gates.map(g => `
+          <div class="gate-item">
+            <span class="gate-label">${g.label}</span>
+            <span class="gate-val status-${g.tone}" style="background:transparent; padding:0;">${g.value}</span>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="insight-card">
+      <div class="insight-title">
+        <span>Best Right Now from La Pau</span>
+        <span>L4 vs L2</span>
+      </div>
+      ${ins.metroCompare.map(m => m.best ? `
+        <button type="button" class="metro-row-btn" data-insight-spot="${m.best.spot.id}">
+          <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+            <span class="metro-badge" style="background:${m.color}">${m.line}</span>
+            <div style="min-width:0;">
+              <div style="font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${m.best.spot.name}</div>
+              <div style="font-size:10.5px; color:var(--text-muted);">${m.best.transit.mins} min · ${m.best.ev.statusLabel}</div>
+            </div>
+          </div>
+          <span style="font-weight:700; color:${m.color};">→</span>
+        </button>
+      ` : '').join('')}
+    </div>
+
+    <div class="insight-card">
+      <div class="insight-title">
+        <span>Next 3-Hour Shift Radar</span>
+        <span>Click to preview</span>
+      </div>
+      ${ins.forecast.map(f => `
+        <button type="button" class="forecast-btn" data-jump-hour="${f.hour}">
+          <span style="font-family:var(--font-mono); font-size:10px; font-weight:700; color:#14b8a6;">${f.offsetLabel}</span>
+          <span style="font-size:11.5px; color:var(--text-secondary);">${f.summary}</span>
+        </button>
+      `).join('')}
+    </div>
+
+    <div class="insight-card">
+      <div class="insight-title">
+        <span>Smart Pairings Right Now</span>
+        <span>La Pau Base</span>
+      </div>
+      ${ins.pairings.map(p => `
+        <button type="button" class="metro-row-btn" data-insight-spot="${p.spotId}">
+          <div>
+            <div style="font-size:12px; font-weight:700;">${p.title}</div>
+            <div style="font-size:10.5px; color:var(--text-muted);">${p.route}</div>
+          </div>
+          <span style="font-family:var(--font-mono); font-size:10px; font-weight:700; color:#f43f5e; white-space:nowrap;">${p.mins}</span>
+        </button>
+      `).join('')}
+    </div>
+  `;
+}
+
+function initChatConversation() {
+  const wd = WEEKDAYS[state.dayIndex];
+  state.chatPrompts = getInitialChatPrompts({ dayType: state.dayType, season: state.season, hour: state.hour });
+  state.chatHistory = [
+    {
+      role: 'bot',
+      text: `Hey! I’m Oriol. It’s ${wd.full} ${state.isLive ? state.liveClockStr : formatHour(state.hour)} — tell me what kind of Barcelona outing you want from La Pau (or tap a prompt below) and I’ll map a multi-stop route live on the map.`
+    }
+  ];
+}
+
+function sendChatMessage(rawText) {
+  const text = rawText.trim();
+  if (!text) return;
+  state.chatHistory.push({ role: 'user', text });
+  const res = handlePlanConversation(
+    text,
+    { dayIndex: state.dayIndex, dayType: state.dayType, season: state.season, hour: state.hour },
+    state.activePlan
+  );
+  state.activePlan = res.plan;
+  state.chatPrompts = res.followUps;
+  state.chatHistory.push({ role: 'bot', text: res.reply, plan: res.plan });
+  // Focus gently on first stop so user sees the live 1 -> 2 -> 3 route!
+  if (res.plan?.stops?.[0] && state.mapView === 'illustrated') {
+    illustratedMap.focusPoint(res.plan.stops[0].spot.lat, res.plan.stops[0].spot.lng, state.is3D ? 1.24 : 1.16);
+  }
+  render();
+  setTimeout(() => {
+    if (el.chatMessages) el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+  }, 30);
+}
+
+function renderChatView() {
+  if (!state.chatHistory.length) initChatConversation();
+
+  el.chatMessages.innerHTML = state.chatHistory.map(m => {
+    if (m.role === 'user') {
+      return `<div class="chat-msg chat-msg-user">${m.text}</div>`;
+    }
+    const planHtml = m.plan ? `
+      <div class="plan-timeline">
+        <div class="plan-timeline-head">
+          <span>${m.plan.title}</span>
+          <button type="button" class="mini-pill-btn" data-action="clear-plan" style="padding:2px 7px; font-size:9px;">Clear Route</button>
+        </div>
+        ${m.plan.stops.map(st => `
+          <button type="button" class="plan-stop-btn" data-plan-spot="${st.spot.id}" data-plan-hour="${st.hour}">
+            <span class="plan-step-num">${st.step}</span>
+            <div>
+              <div class="plan-stop-meta">${st.timeLabel} · ${st.zone.code} · ${st.transit.mins}m ${st.transit.line}</div>
+              <div class="plan-stop-name">${st.spot.name}</div>
+              <div class="plan-stop-note">${st.note}</div>
+            </div>
+          </button>
+        `).join('')}
+      </div>
+    ` : '';
+    return `<div class="chat-msg chat-msg-bot"><p>${m.text}</p>${planHtml}</div>`;
+  }).join('');
+
+  el.chatPrompts.innerHTML = state.chatPrompts.map(p => `
+    <button type="button" class="chat-prompt-chip" data-chat-prompt="${p.replace(/"/g, '&quot;')}">${p}</button>
+  `).join('');
+}
+
 function renderAssistant() {
   const showGuide = isMobileViewport() ? state.mobileSheet === 'guide' : state.assistantOpen;
   el.assistantWidget.classList.toggle('is-hidden', !showGuide);
   el.btnAssistantFab.classList.toggle('is-open', state.assistantOpen);
   el.btnAssistantFab.setAttribute('aria-expanded', String(showGuide));
+
+  el.guideTabQuick.classList.toggle('is-active', state.guideMode === 'quick');
+  el.guideTabChat.classList.toggle('is-active', state.guideMode === 'chat');
+  el.guideTabQuick.setAttribute('aria-selected', String(state.guideMode === 'quick'));
+  el.guideTabChat.setAttribute('aria-selected', String(state.guideMode === 'chat'));
+  el.assistantQuickView.classList.toggle('is-hidden', state.guideMode !== 'quick');
+  el.assistantChatView.classList.toggle('is-hidden', state.guideMode !== 'chat');
+
+  if (state.guideMode === 'chat') {
+    renderChatView();
+  }
 
   // Hide compass gently only when assistant is open on desktop so they never touch
   el.compassWidget.classList.toggle('is-hidden', state.mapView !== 'illustrated' || state.assistantOpen);
@@ -848,10 +1017,13 @@ function render() {
   // Sidebar tabs
   el.tabZones.classList.toggle('is-active', state.sidebarTab === 'zones');
   el.tabAreas.classList.toggle('is-active', state.sidebarTab === 'areas');
+  el.tabInsights.classList.toggle('is-active', state.sidebarTab === 'insights');
   el.tabZones.setAttribute('aria-selected', String(state.sidebarTab === 'zones'));
   el.tabAreas.setAttribute('aria-selected', String(state.sidebarTab === 'areas'));
+  el.tabInsights.setAttribute('aria-selected', String(state.sidebarTab === 'insights'));
   el.zonesList.classList.toggle('is-hidden', state.sidebarTab !== 'zones');
   el.areasList.classList.toggle('is-hidden', state.sidebarTab !== 'areas');
+  el.insightsPanel.classList.toggle('is-hidden', state.sidebarTab !== 'insights');
 
   // Brief
   el.briefWindow.textContent = `${state.isLive ? 'LIVE BCN · ' : ''}${brief.windowTitle}`;
@@ -861,6 +1033,7 @@ function render() {
   // Sidebar & Assistant
   renderZonesList(evaluations);
   renderAreasList(areaEvaluations);
+  if (state.sidebarTab === 'insights') renderInsightsPanel();
   renderSelectionDetail(evaluations, areaEvaluations);
   renderAssistant();
 
@@ -870,6 +1043,8 @@ function render() {
     areaEvaluations,
     selectedZoneId: state.selectedZoneId,
     selectedSpotId: state.selectedSpotId,
+    selectedHome: state.selectedHome,
+    activePlan: state.activePlan,
     activeAreaTypes: state.activeAreaTypes,
     showClusters: state.showClusters,
     filterPrimeOnly: state.filterPrimeOnly,
@@ -1078,6 +1253,53 @@ function bindEvents() {
 
   el.tabZones.addEventListener('click', () => { state.sidebarTab = 'zones'; render(); });
   el.tabAreas.addEventListener('click', () => { state.sidebarTab = 'areas'; render(); });
+  el.tabInsights.addEventListener('click', () => { state.sidebarTab = 'insights'; render(); });
+
+  // Insights delegated actions
+  el.insightsPanel.addEventListener('click', (e) => {
+    const spotBtn = e.target.closest('[data-insight-spot]');
+    if (spotBtn) {
+      callbacks.onSelectSpot(spotBtn.dataset.insightSpot);
+      return;
+    }
+    const hourBtn = e.target.closest('[data-jump-hour]');
+    if (hourBtn) {
+      stopPlayback();
+      exitLiveMode();
+      state.hour = parseFloat(hourBtn.dataset.jumpHour);
+      render();
+    }
+  });
+
+  // Guide Mode tabs & Conversational Plan Chat events
+  el.guideTabQuick.addEventListener('click', () => {
+    state.guideMode = 'quick';
+    renderAssistant();
+  });
+  el.guideTabChat.addEventListener('click', () => {
+    state.guideMode = 'chat';
+    renderAssistant();
+  });
+  el.chatForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendChatMessage(el.chatInput.value);
+    el.chatInput.value = '';
+  });
+  el.chatPrompts.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-chat-prompt]');
+    if (chip) sendChatMessage(chip.dataset.chatPrompt);
+  });
+  el.chatMessages.addEventListener('click', (e) => {
+    if (e.target.closest('[data-action="clear-plan"]')) {
+      state.activePlan = null;
+      render();
+      return;
+    }
+    const stopBtn = e.target.closest('[data-plan-spot]');
+    if (stopBtn) {
+      callbacks.onSelectSpot(stopBtn.dataset.planSpot);
+    }
+  });
 
   el.zonesList.addEventListener('click', (e) => {
     const card = e.target.closest('[data-zone-card]');

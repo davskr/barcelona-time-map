@@ -68,27 +68,58 @@ function buildIllustrativeCityFabric() {
   const rand = seededRand(413922168);
   const blocks = [];
 
+  // 1. Real Cerdà Eixample chamfered octagonal blocks (bounded strictly outside Ciutat Vella)
   const eixampleArea = [
-    [41.378, 2.150], [41.384, 2.184], [41.404, 2.198], [41.404, 2.164], [41.394, 2.144]
+    [41.3755, 2.1500], [41.3855, 2.1645], [41.3910, 2.1820],
+    [41.4045, 2.1965], [41.4060, 2.1645], [41.3955, 2.1445]
+  ].map(latLngToWorld);
+
+  const ciutatVellaPoly = [
+    [41.3755, 2.1670], [41.3870, 2.1685], [41.3905, 2.1820],
+    [41.3840, 2.1860], [41.3760, 2.1815]
   ].map(latLngToWorld);
 
   const ciutadellaPoly = ZONES.find(z => z.id === 'E').polygons[1].map(latLngToWorld);
 
-  for (let gx = -128; gx <= 165; gx += 22) {
-    for (let gy = -42; gy <= 112; gy += 22) {
+  for (let gx = -128; gx <= 165; gx += 21) {
+    for (let gy = -44; gy <= 112; gy += 21) {
       if (!pointInPoly(gx, gy, eixampleArea)) continue;
+      if (pointInPoly(gx, gy, ciutatVellaPoly)) continue;
       if (pointInPoly(gx, gy, ciutadellaPoly)) continue;
-      if (rand() < 0.12) continue;
+      if (rand() < 0.10) continue;
 
       blocks.push({
         kind: 'eixample',
         wx: gx,
         wy: gy,
-        size: 14 + rand() * 2.5,
+        size: 14.5 + rand() * 2.0,
         baseZ: gy < -10 ? 6 : 2.5,
-        height: 8.5 + rand() * 8.2,
+        height: 8.5 + rand() * 7.8,
         warmth: rand(),
         hasWindows: rand() > 0.22
+      });
+    }
+  }
+
+  // 1b. Dense historic Ciutat Vella (Gòtic / Raval / El Born) irregular narrow medieval rooftops
+  let cvMinX = Infinity, cvMaxX = -Infinity, cvMinY = Infinity, cvMaxY = -Infinity;
+  ciutatVellaPoly.forEach(([x, y]) => {
+    if (x < cvMinX) cvMinX = x; if (x > cvMaxX) cvMaxX = x;
+    if (y < cvMinY) cvMinY = y; if (y > cvMaxY) cvMaxY = y;
+  });
+  for (let gx = cvMinX + 4; gx < cvMaxX - 4; gx += 12) {
+    for (let gy = cvMinY + 4; gy < cvMaxY - 4; gy += 12) {
+      if (!pointInPoly(gx, gy, ciutatVellaPoly)) continue;
+      if (rand() < 0.22) continue;
+      blocks.push({
+        kind: 'oldtown',
+        wx: gx + (rand() - 0.5) * 4,
+        wy: gy + (rand() - 0.5) * 4,
+        size: 7.5 + rand() * 3.5,
+        baseZ: 2,
+        height: 6.5 + rand() * 5.2,
+        warmth: 0.72 + rand() * 0.28,
+        hasWindows: rand() > 0.3
       });
     }
   }
@@ -377,6 +408,21 @@ export class IllustratedMap {
       const [wx, wy] = latLngToWorld([m.lat, m.lng]);
       return { ...m, wx, wy };
     });
+    this.harborsWorld = {
+      barcelonetaPeninsula: GEO_BASEMAP.harbors.barcelonetaPeninsula.map(latLngToWorld),
+      portVellPier: GEO_BASEMAP.harbors.portVellPier.map(latLngToWorld),
+      portOlimpicMarina: GEO_BASEMAP.harbors.portOlimpicMarina.map(latLngToWorld),
+      portForumMarina: GEO_BASEMAP.harbors.portForumMarina.map(latLngToWorld),
+      espigons: GEO_BASEMAP.harbors.espigons.map(pair => pair.map(latLngToWorld))
+    };
+    this.plazasWorld = GEO_BASEMAP.plazas.map(pl => {
+      const [wx, wy] = latLngToWorld([pl.lat, pl.lng]);
+      return { ...pl, wx, wy };
+    });
+    this.metroLinesWorld = GEO_BASEMAP.metroLines.map(ml => ({
+      ...ml,
+      pts: ml.points.map(latLngToWorld)
+    }));
     this.homeWorld = latLngToWorld([HOME_LOCATION.lat, HOME_LOCATION.lng]);
 
     this._initCanvas();
@@ -1420,6 +1466,36 @@ export class IllustratedMap {
     ctx.stroke();
     ctx.restore();
 
+    // Real Barcelona Harbors, Marinas, Barceloneta Peninsula & Stone Espigons
+    ctx.save();
+    const drawPier = (wPts, fillC, strokeC) => {
+      const pts = wPts.map(([wx, wy]) => this.project(wx, wy, 1.8 * is3DAmount));
+      this._tracePoly(ctx, pts, true);
+      ctx.fillStyle = fillC;
+      ctx.fill();
+      ctx.strokeStyle = strokeC;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    };
+    drawPier(this.harborsWorld.barcelonetaPeninsula, pal.sand, pal.coastline);
+    drawPier(this.harborsWorld.portVellPier, pal.land, pal.coastline);
+    drawPier(this.harborsWorld.portOlimpicMarina, rgba('#94a3b8', isNight ? 0.45 : 0.65), pal.coastline);
+    drawPier(this.harborsWorld.portForumMarina, rgba('#94a3b8', isNight ? 0.45 : 0.65), pal.coastline);
+
+    // Stone coastal breakwaters (espigons) jutting into the Mediterranean
+    ctx.strokeStyle = isNight ? 'rgba(148, 163, 184, 0.55)' : 'rgba(130, 122, 108, 0.72)';
+    ctx.lineWidth = 3.2 * Math.min(1.5, this.camera.zoom);
+    ctx.lineCap = 'round';
+    this.harborsWorld.espigons.forEach(pair => {
+      const p1 = this.project(pair[0][0], pair[0][1], 1);
+      const p2 = this.project(pair[1][0], pair[1][1], 1);
+      ctx.beginPath();
+      ctx.moveTo(p1.sx, p1.sy);
+      ctx.lineTo(p2.sx, p2.sy);
+      ctx.stroke();
+    });
+    ctx.restore();
+
     // River Besòs
     const besosPts = this.besosWorld.map(([wx, wy]) => this.project(wx, wy, 0));
     this._traceSmoothLine(ctx, besosPts);
@@ -1443,15 +1519,44 @@ export class IllustratedMap {
       this._drawSmoothTerrainTier(ctx, t.pts, botZ, topZ, topC, sideC, sunDirX);
     });
 
-    // 4. Major Boulevards (smooth lines)
+    // 4. Major Boulevards (smooth lines) + Iconic Plazas + L2/L4 Metro Spines
     this.arteriesWorld.forEach(art => {
       const pts = art.pts.map(([wx, wy]) => this.project(wx, wy, 1.5 * is3DAmount));
       this._traceSmoothLine(ctx, pts);
       ctx.strokeStyle = art.major ? pal.roadMajor : pal.roadMinor;
-      ctx.lineWidth = (art.major ? 2.5 : 1.25) * Math.min(1.4, this.camera.zoom);
+      ctx.lineWidth = (art.major ? 2.5 : 1.25) * Math.min(1.5, this.camera.zoom);
       ctx.lineCap = 'round';
       ctx.stroke();
     });
+
+    // Iconic roundabouts / plazas (Pl. Catalunya, Pl. Espanya, Pl. Glòries, Francesc Macià)
+    this.plazasWorld.forEach(pl => {
+      const p = this.project(pl.wx, pl.wy, 2 * is3DAmount);
+      ctx.save();
+      ctx.fillStyle = pal.land;
+      ctx.strokeStyle = pal.roadMajor;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, pl.r * Math.min(1.5, p.scale), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Subtle real Metro L2 (Purple) & L4 (Yellow) spines from La Pau when zoomed or Home selected
+    if (this.camera.zoom >= 1.42 || st.selectedHome) {
+      ctx.save();
+      ctx.globalAlpha = st.selectedHome ? 0.72 : clamp((this.camera.zoom - 1.32) * 1.1, 0, 0.52);
+      this.metroLinesWorld.forEach(ml => {
+        const pts = ml.pts.map(([wx, wy]) => this.project(wx, wy, 3 * is3DAmount));
+        this._traceSmoothLine(ctx, pts);
+        ctx.strokeStyle = ml.color;
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
 
     // 5. Five Time-Zones Envelopes (Smooth Organic Curves + Soft Glows!)
     const zoneOrder = ['D', 'C', 'B', 'E', 'A'];
@@ -1716,6 +1821,64 @@ export class IllustratedMap {
         ctx.fillText(tag, lx, ly);
         ctx.restore();
       }
+    }
+
+    // 11b. Multi-Stop Conversational Plan Route (Home · La Pau -> 1 -> 2 -> 3!)
+    if (st.activePlan && st.activePlan.stops && st.activePlan.stops.length > 0) {
+      const routePts = [
+        { wx: this.homeWorld[0], wy: this.homeWorld[1], z: 14 * is3DAmount + 4, isHome: true },
+        ...st.activePlan.stops.map((stop, idx) => {
+          const sw = this.spotsWorld.find(s => s.id === stop.spot.id);
+          return {
+            wx: sw ? sw.wx : 0,
+            wy: sw ? sw.wy : 0,
+            z: (stop.spot.elevation || 4) * is3DAmount + 16 * is3DAmount,
+            stepNum: idx + 1,
+            time: stop.timeLabel,
+            name: stop.spot.name
+          };
+        })
+      ];
+
+      ctx.save();
+      for (let i = 0; i < routePts.length - 1; i++) {
+        const a = this.project(routePts[i].wx, routePts[i].wy, routePts[i].z);
+        const b = this.project(routePts[i + 1].wx, routePts[i + 1].wy, routePts[i + 1].z);
+        const mx = (a.sx + b.sx) / 2;
+        const my = (a.sy + b.sy) / 2 - (32 + 20 * is3DAmount);
+
+        ctx.strokeStyle = i === 0 ? '#f43f5e' : '#14b8a6';
+        ctx.lineWidth = 2.8;
+        ctx.setLineDash([7, 5]);
+        ctx.lineDashOffset = -(ts * 0.032);
+        ctx.beginPath();
+        ctx.moveTo(a.sx, a.sy);
+        ctx.quadraticCurveTo(mx, my, b.sx, b.sy);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Glowing numbered step badges (1, 2, 3)
+      routePts.slice(1).forEach(pt => {
+        const p = this.project(pt.wx, pt.wy, pt.z + 8);
+        ctx.shadowColor = 'rgba(20, 184, 166, 0.55)';
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = '#0d9488';
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy - 14, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(pt.stepNum), p.sx, p.sy - 13.5);
+      });
+      ctx.restore();
     }
 
     // 12. Floating Zone Badges (A–E)

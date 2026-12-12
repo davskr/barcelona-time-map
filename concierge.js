@@ -279,3 +279,377 @@ export function getConciergeRecommendations(params) {
     recommendations: top3
   };
 }
+
+
+// ================= MENU INSIGHTS ENGINE =================
+export function getMenuInsights({ dayIndex, dayType, season, hour }) {
+  const s = SEASONS[season] || SEASONS.winter;
+  const wd = WEEKDAYS[dayIndex] || WEEKDAYS[0];
+  const isSunday = dayIndex === 6;
+
+  // 1. Daylight & Gate Clocks
+  const minsToSunset = Math.round((s.sunset - hour) * 60);
+  let daylightStatus = '';
+  let daylightTone = 'good';
+  if (hour < s.sunrise) {
+    daylightStatus = `Pre-dawn · Sunrise ~${formatHour(s.sunrise)}`;
+    daylightTone = 'perimeter';
+  } else if (minsToSunset > 60) {
+    const hrs = Math.floor(minsToSunset / 60);
+    const rem = minsToSunset % 60;
+    daylightStatus = `${hrs}h ${rem}m daylight left (sunset ${formatHour(s.sunset)})`;
+    daylightTone = 'prime';
+  } else if (minsToSunset > 0) {
+    daylightStatus = `Golden hour · Sunset in ~${minsToSunset}m (${formatHour(s.sunset)})`;
+    daylightTone = 'crowded';
+  } else {
+    daylightStatus = `After dark · Sunset was ${formatHour(s.sunset)}`;
+    daylightTone = 'off-map';
+  }
+
+  const bunkersOpen = hour >= 9.0 && hour < s.bunkersClose - 0.25;
+  const bunkersClosing = hour >= s.bunkersClose - 0.5 && hour < s.bunkersClose;
+  const gardensOpen = hour >= s.sunrise && hour < s.sunset - 0.15;
+  const shopsOpen = !isSunday && hour >= 10.0 && hour < 20.5;
+
+  const gates = [
+    {
+      label: 'Bunkers Gate',
+      value: bunkersClosing ? `Closing ~${formatHour(s.bunkersClose)}` : bunkersOpen ? `Open until ${formatHour(s.bunkersClose)}` : 'Locked',
+      tone: bunkersClosing ? 'crowded' : bunkersOpen ? 'prime' : 'off-map'
+    },
+    {
+      label: 'Hillside Gardens',
+      value: gardensOpen ? 'Interior Open' : 'Lit Perimeters Only',
+      tone: gardensOpen ? 'prime' : 'perimeter'
+    },
+    {
+      label: 'Local Shops',
+      value: isSunday ? 'Sunday Closures' : shopsOpen ? 'Open (~20:30)' : 'Closed Hours',
+      tone: shopsOpen ? 'good' : 'off-map'
+    },
+    {
+      label: 'High Trails (D)',
+      value: hour >= s.sunrise && hour < s.sunset - 0.25 ? 'Daylight Safe' : 'Unlit · Off Map',
+      tone: hour >= s.sunrise && hour < s.sunset - 0.25 ? 'prime' : 'off-map'
+    }
+  ];
+
+  // 2. Dual Metro Corridor Snapshot from Home · La Pau (L4 Yellow vs L2 Purple)
+  const pickBestForLine = (lineCode) => {
+    const candidates = SPOTS
+      .map(sp => {
+        const tr = getTransitFromLaPau(sp.id);
+        const ev = evaluateZone(sp.zone, dayType, season, hour);
+        return { spot: sp, transit: tr, ev };
+      })
+      .filter(c => c.transit.line === lineCode && c.ev.status !== 'off-map')
+      .sort((a, b) => (b.ev.score - b.transit.mins * 0.45) - (a.ev.score - a.transit.mins * 0.45));
+    return candidates[0] || null;
+  };
+
+  const metroCompare = [
+    {
+      line: 'L4',
+      name: 'L4 Yellow · Coast, Poblenou & Born',
+      color: '#eab308',
+      best: pickBestForLine('L4')
+    },
+    {
+      line: 'L2',
+      name: 'L2 Purple · Clot, Eixample & Montjuïc',
+      color: '#a855f7',
+      best: pickBestForLine('L2')
+    }
+  ];
+
+  // 3. Next 3-Hour Forecast Radar
+  const forecast = [1, 2, 3].map(offset => {
+    const h = Math.min(23.5, hour + offset);
+    const evals = ZONES.map(z => ({ z, ev: evaluateZone(z.id, dayType, season, h) }));
+    const primes = evals.filter(x => x.ev.status === 'prime').map(x => `${x.z.id} (${x.z.name})`);
+    const crowded = evals.filter(x => x.ev.status === 'crowded').map(x => x.z.name);
+    const off = evals.filter(x => x.ev.status === 'off-map').map(x => x.z.name);
+    let summary = primes.length ? `Prime: ${primes.slice(0, 2).join(', ')}` : 'Transition window';
+    if (crowded.length) summary += ` · Avoid ${crowded.join(' & ')}`;
+    else if (off.length && hour < s.sunset && h >= s.sunset) summary += ` · Dusk drops ${off.join(', ')}`;
+    return {
+      offsetLabel: `+${offset}h (${formatHour(h)})`,
+      hour: h,
+      summary
+    };
+  });
+
+  // 4. Smart Local Pairings from La Pau
+  const pairings = hour >= s.sunset - 0.5
+    ? [
+        { title: 'Boardwalk → Village Dinner', route: 'Bogatell (A) → Rambla del Poblenou (C)', spotId: 'poblenou-rambla', mins: '13m L4' },
+        { title: 'Quick Local Reset', route: 'El Clot Market (C) → Sagrada Evening Glow (B)', spotId: 'el-clot-square', mins: '11m L2' },
+        { title: 'Intentional Night Out', route: 'Ciutadella Edge (E) → El Born Wine Bars (B)', spotId: 'el-born', mins: '19m L4' }
+      ]
+    : dayType === 'weekend' && hour < 12.0
+    ? [
+        { title: 'Empty Miles → Brunch', route: 'Mar Bella / Bogatell (A) → Poblenou (C)', spotId: 'bogatell-promenade', mins: '12m L4' },
+        { title: 'Ridge Hike → Village Lunch', route: 'Carretera de les Aigües (D) → Old Sarrià (C)', spotId: 'carretera-aigues', mins: '42m FGC' },
+        { title: 'Calm Park → Coffee', route: 'Parc de Diagonal Mar (E) → 22@ Roasters (C)', spotId: 'diagonal-mar-park', mins: '10m L4' }
+      ]
+    : [
+        { title: 'Hillside Shade → Tapas', route: 'Montjuïc Gardens (E) → Poble-sec (C)', spotId: 'montjuic-gardens', mins: '27m L2' },
+        { title: 'Upper Forest → Plazas', route: 'Parc del Guinardó (E) → Vila de Gràcia (C)', spotId: 'parc-guinardo', mins: '23m L4' },
+        { title: 'Design Quarter → Beach', route: 'Poblenou 22@ (C) → Mar Bella Esplanade (A)', spotId: 'poblenou-22a', mins: '14m L4' }
+      ];
+
+  return {
+    dayFull: wd.full,
+    daylightStatus,
+    daylightTone,
+    gates,
+    metroCompare,
+    forecast,
+    pairings
+  };
+}
+
+// ================= CONVERSATIONAL PLANS MODE ENGINE =================
+export function getInitialChatPrompts({ dayType, season, hour }) {
+  const s = SEASONS[season] || SEASONS.winter;
+  if (hour >= s.sunset - 0.75) {
+    return [
+      'Build a 3-stop evening plan from La Pau',
+      'Relaxed dinner & walk without crowds',
+      'Date night with great atmosphere',
+      'Quick 45m solo reset near La Pau'
+    ];
+  }
+  if (dayType === 'weekend' && hour < 12.0) {
+    return [
+      'Plan a full weekend day from La Pau',
+      'Morning ridge hike + village lunch',
+      'Quiet coastline run + coffee',
+      'Culture & parks midday escape'
+    ];
+  }
+  return [
+    'Build a 3-stop afternoon → evening plan',
+    'Escape midday crowds in shaded parks',
+    'Easy creative afternoon near L4 / L2',
+    'Relaxed tapas & plaza dinner plan'
+  ];
+}
+
+function buildMultiStopPlan({ dayIndex, dayType, season, hour, prefs }) {
+  const s = SEASONS[season] || SEASONS.winter;
+  const count = prefs.stops || 3;
+  const stepHours = prefs.quick ? 0.75 : 1.5;
+
+  // Choose sensible vibe sequence across stops
+  let vibeSeq = [];
+  if (prefs.fullDay) {
+    vibeSeq = ['move', 'decompress', 'eat'];
+  } else if (prefs.intent === 'date') {
+    vibeSeq = hour < s.sunset - 1 ? ['decompress', 'explore', 'eat'] : ['decompress', 'eat', 'explore'];
+  } else if (prefs.intent === 'culture') {
+    vibeSeq = ['explore', 'decompress', 'eat'];
+  } else if (prefs.intent === 'hike') {
+    vibeSeq = ['move', 'eat', 'decompress'];
+  } else if (prefs.intent === 'quick') {
+    vibeSeq = ['decompress', 'eat'];
+  } else if (hour >= s.sunset - 0.5) {
+    vibeSeq = ['move', 'eat', 'explore'];
+  } else {
+    vibeSeq = ['decompress', 'eat', 'explore'];
+  }
+
+  const usedIds = new Set(prefs.excludeIds || []);
+  const stops = [];
+  let cursorHour = Math.max(6.5, Math.min(22.0, prefs.startHour ?? hour));
+
+  for (let i = 0; i < count; i++) {
+    const slotVibe = i === 0 && prefs.vibe && prefs.vibe !== 'any'
+      ? prefs.vibe
+      : vibeSeq[i % vibeSeq.length];
+
+    // Score spots for this exact stop time
+    const rec = getConciergeRecommendations({
+      dayIndex,
+      dayType,
+      season,
+      hour: Math.min(23.25, cursorHour),
+      isLive: false,
+      vibe: slotVibe,
+      setting: prefs.setting || 'solo',
+      energy: prefs.energy ?? 3,
+      crowdTolerance: prefs.crowdTolerance ?? 2,
+      transitEffort: prefs.transitEffort ?? 2
+    });
+
+    // Pick highest-scoring unused spot (fall back to searching all spots if needed)
+    let chosen = rec.recommendations.find(r => !usedIds.has(r.spot.id));
+    if (!chosen) {
+      // Broaden search across all spots so we always get distinct stops
+      const fallbackPool = SPOTS
+        .filter(sp => !usedIds.has(sp.id))
+        .map(sp => {
+          const ev = evaluateZone(sp.zone, dayType, season, Math.min(23.25, cursorHour));
+          const tr = getTransitFromLaPau(sp.id);
+          return {
+            spot: sp,
+            zone: ZONES.find(z => z.id === sp.zone),
+            area: AREA_TYPES.find(a => a.id === sp.areaType),
+            transit: tr,
+            zoneEv: ev,
+            score: ev.score - (prefs.transitEffort <= 2 ? tr.mins : 0)
+          };
+        })
+        .filter(x => x.zoneEv.status !== 'off-map')
+        .sort((a, b) => b.score - a.score);
+      chosen = fallbackPool[0];
+    }
+
+    if (chosen) {
+      usedIds.add(chosen.spot.id);
+      const roleLabels = ['Start', 'Then', 'Finish'];
+      stops.push({
+        step: i + 1,
+        role: roleLabels[i] || `Stop ${i + 1}`,
+        hour: Math.min(23.25, cursorHour),
+        timeLabel: formatHour(Math.min(23.25, cursorHour)),
+        spot: chosen.spot,
+        zone: chosen.zone,
+        area: chosen.area,
+        transit: chosen.transit || getTransitFromLaPau(chosen.spot.id),
+        note: chosen.spot.tip
+      });
+    }
+    cursorHour = Math.min(23.0, cursorHour + stepHours);
+  }
+
+  return {
+    title: prefs.title || 'Custom Barcelona Plan',
+    prefs,
+    stops
+  };
+}
+
+export function handlePlanConversation(userText, context, currentPlan) {
+  const txt = userText.toLowerCase();
+  const basePrefs = currentPlan?.prefs
+    ? { ...currentPlan.prefs, excludeIds: [] }
+    : {
+        vibe: 'any',
+        setting: 'solo',
+        energy: 3,
+        crowdTolerance: 2,
+        transitEffort: 2,
+        stops: 3,
+        quick: false,
+        fullDay: false,
+        intent: 'general',
+        title: 'Tailored Route from La Pau'
+      };
+
+  const changes = [];
+
+  // Parse conversational intents & refinements
+  if (/(quiet|less crowd|no crowd|calm|chill|relax|decompress|peace)/.test(txt)) {
+    basePrefs.crowdTolerance = 1;
+    basePrefs.energy = Math.min(basePrefs.energy, 2);
+    changes.push('dialed down crowds & kept it restorative');
+  }
+  if (/(buzz|lively|nightlife|party|energy|drinks|bars)/.test(txt)) {
+    basePrefs.crowdTolerance = 4;
+    basePrefs.energy = 4;
+    basePrefs.vibe = 'eat';
+    changes.push('turned up evening buzz & bar energy');
+  }
+  if (/(closer|near la pau|nearby|quick|45|short|l4|l2|lazy|low friction)/.test(txt)) {
+    basePrefs.transitEffort = 1;
+    if (/(45|quick|short)/.test(txt)) {
+      basePrefs.stops = 2;
+      basePrefs.quick = true;
+      basePrefs.intent = 'quick';
+      basePrefs.title = 'Quick Reset Near La Pau';
+    }
+    changes.push('tightened radius to 10–18 min on L4/L2 from La Pau');
+  }
+  if (/(date|romantic|special|couple|sunset)/.test(txt)) {
+    basePrefs.setting = 'date';
+    basePrefs.intent = 'date';
+    basePrefs.title = 'Atmospheric Date Sequence';
+    changes.push('tuned for romantic lighting & atmosphere');
+  }
+  if (/(friend|group|crew|tapas|dinner|eat|food|lunch|brunch)/.test(txt)) {
+    if (/(friend|group|crew)/.test(txt)) basePrefs.setting = 'friends';
+    basePrefs.vibe = 'eat';
+    if (!/(date)/.test(txt)) basePrefs.title = 'Food, Plazas & Stroll Plan';
+    changes.push('anchored around village dining & plazas');
+  }
+  if (/(hike|run|walk|active|trail|coast|beach|ridge)/.test(txt)) {
+    basePrefs.vibe = 'move';
+    basePrefs.energy = 4;
+    if (/(hike|ridge|collserola)/.test(txt)) {
+      basePrefs.transitEffort = 5;
+      basePrefs.intent = 'hike';
+      basePrefs.title = 'High-Ground Hike + Village Refuel';
+    }
+    changes.push('prioritized movement & open-air corridors');
+  }
+  if (/(culture|museum|art|rain|indoor|design|gallery)/.test(txt)) {
+    basePrefs.vibe = 'explore';
+    basePrefs.intent = 'culture';
+    basePrefs.title = 'Culture, Design & Café Loop';
+    changes.push('focused on museums, architecture & galleries');
+  }
+  if (/(shop|boutique|errand)/.test(txt)) {
+    basePrefs.vibe = 'shop';
+    basePrefs.title = 'Shopping & Neighborhood Loop';
+    changes.push('included shopping & local boutiques');
+  }
+  if (/(park|green|garden|shade)/.test(txt)) {
+    basePrefs.vibe = 'decompress';
+    basePrefs.title = 'Shaded Parks & Village Buffer';
+    changes.push('routed through restorative green buffers');
+  }
+  if (/(full.*day|saturday|sunday|all day|weekend day)/.test(txt)) {
+    basePrefs.fullDay = true;
+    basePrefs.stops = 3;
+    basePrefs.startHour = Math.min(context.hour, 9.5);
+    basePrefs.transitEffort = 4;
+    basePrefs.title = 'Full Rotating Weekend Cadence';
+    changes.push('mapped morning open space → midday refuge → evening plaza');
+  }
+  if (/(swap|different|other|new|another|change)/.test(txt) && currentPlan?.stops?.length) {
+    basePrefs.excludeIds = currentPlan.stops.map(s => s.spot.id);
+    changes.push('swapped in fresh spots you haven’t tried yet');
+  }
+
+  const plan = buildMultiStopPlan({
+    dayIndex: context.dayIndex,
+    dayType: context.dayType,
+    season: context.season,
+    hour: context.hour,
+    prefs: basePrefs
+  });
+
+  const s = SEASONS[context.season] || SEASONS.winter;
+  const darkNote = context.hour >= s.sunset - 0.4
+    ? `Since winter daylight fades around ${formatHour(s.sunset)}, I kept every stop inside lit, low-friction zones.`
+    : `Timed around Barcelona’s daylight and crowd waves from La Pau.`;
+
+  const intro = changes.length
+    ? `Got it — I ${changes.join(' and ')}. Here’s your updated ${plan.stops.length}-stop sequence (mapped live in 1 → ${plan.stops.length} on the map):`
+    : `Here’s a smart ${plan.stops.length}-stop plan starting from La Pau right now. ${darkNote}`;
+
+  const followUps = [
+    'Make it quieter / fewer crowds',
+    'Closer to La Pau (L4/L2)',
+    'Swap for fresh spots',
+    'Tune it for a date'
+  ];
+
+  return {
+    reply: intro,
+    plan,
+    followUps
+  };
+}

@@ -121,7 +121,14 @@
           </div>
         </header>
 
-        <div class="assistant-scroll">
+        <!-- Guide Mode Switcher: Quick Picks vs Conversational Plan Chat -->
+        <div class="guide-mode-tabs" role="tablist">
+          <button id="guide-tab-quick" class="guide-mode-btn is-active" type="button" role="tab" aria-selected="true">Quick Picks</button>
+          <button id="guide-tab-chat" class="guide-mode-btn" type="button" role="tab" aria-selected="false">💬 Plan Chat</button>
+        </div>
+
+        <!-- Mode 1: Quick Picks (Toggles + Sliders + Top 3) -->
+        <div id="assistant-quick-view" class="assistant-scroll">
           <!-- Guide Conversational Message -->
           <div class="assistant-bubble">
             <p id="assistant-greeting"></p>
@@ -179,6 +186,22 @@
             </div>
             <div id="assistant-recs" class="assistant-recs"></div>
           </div>
+        </div>
+
+        <!-- Mode 2: Conversational Plans Mode -->
+        <div id="assistant-chat-view" class="assistant-chat-view is-hidden">
+          <div id="chat-messages" class="chat-messages"></div>
+          <div id="chat-prompts" class="chat-prompts"></div>
+          <form id="chat-form" class="chat-form">
+            <input
+              id="chat-input"
+              class="chat-input"
+              type="text"
+              placeholder="Ask Oriol: e.g. 'quiet evening tapas from La Pau'"
+              autocomplete="off"
+            />
+            <button class="chat-send-btn" type="submit" aria-label="Send">↑</button>
+          </form>
         </div>
       </section>
 
@@ -285,12 +308,14 @@
         <div id="selection-detail-container" class="selection-detail-container is-hidden"></div>
 
         <section class="zones-section">
-          <div class="sidebar-tabs" role="tablist">
-            <button id="tab-zones" class="sidebar-tab is-active" type="button" role="tab" aria-selected="true">Five Zones (A–E)</button>
-            <button id="tab-areas" class="sidebar-tab" type="button" role="tab" aria-selected="false">Area Types (6)</button>
+          <div class="sidebar-tabs sidebar-tabs-3" role="tablist">
+            <button id="tab-zones" class="sidebar-tab is-active" type="button" role="tab" aria-selected="true">Zones (5)</button>
+            <button id="tab-areas" class="sidebar-tab" type="button" role="tab" aria-selected="false">Areas (6)</button>
+            <button id="tab-insights" class="sidebar-tab" type="button" role="tab" aria-selected="false">Insights</button>
           </div>
           <div id="zones-list" class="zones-list"></div>
           <div id="areas-list" class="zones-list is-hidden"></div>
+          <div id="insights-panel" class="insights-panel is-hidden"></div>
         </section>
 
         <footer class="panel-footer">
