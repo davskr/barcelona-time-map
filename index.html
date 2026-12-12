@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="BCN Map" />
+  <meta name="theme-color" content="#0d131d" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <title>Barcelona · 2D/3D Illustrative Time Map</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Full-Bleed Map Stage -->
+    <main class="map-stage" aria-label="Barcelona interactive map">
+      <div id="illustrated-map" class="map-layer is-active"></div>
+      <div id="leaflet-map" class="map-layer"></div>
+
+      <!-- Top-Left Floating Title, 2D/3D Toggle & Area Type Filter Strip -->
+      <header class="floating-topbar">
+        <div class="topbar-row">
+          <div class="brand-pill">
+            <div class="brand-title-row">
+              <h1>Barcelona</h1>
+              <span class="brand-divider">·</span>
+              <span class="brand-sub">Five-Zone Time Map</span>
+            </div>
+            <p class="brand-caption" id="map-orientation-caption">Illustrative 2D · Mar (Bottom) ↔ Muntanya (Top)</p>
+          </div>
+
+          <div class="toolbar-pills">
+            <div class="segmented" role="group" aria-label="Map view mode">
+              <button id="btn-view-2d" class="seg-btn is-active" type="button" title="Flat illustrative 2D map">2D</button>
+              <button id="btn-view-3d" class="seg-btn" type="button" title="Tilt into 3D diorama like Apple Maps (Shortcut: 3)">3D</button>
+              <button id="btn-view-street" class="seg-btn" type="button" title="True North live streets">Streets</button>
+            </div>
+
+            <button id="btn-toggle-clusters" class="chip-btn is-active" type="button" title="Highlight activity cluster zones on map">
+              <span class="chip-dot"></span>Clusters
+            </button>
+
+            <button id="btn-toggle-cadence" class="chip-btn" type="button" title="Show weekly rotation flow arrows on map">
+              Flow
+            </button>
+
+            <button id="btn-toggle-prime" class="chip-btn" type="button" title="Highlight only Prime zones for this hour">
+              Prime Only
+            </button>
+
+            <button id="btn-open-matrix" class="chip-btn chip-accent" type="button" title="Open 24-hour Workweek vs Weekend rotation matrix">
+              Matrix
+            </button>
+
+            <button id="btn-phone-mode" class="chip-btn chip-phone" type="button" title="Preview in interactive iPhone screen mode (P)">
+              📱 Phone
+            </button>
+          </div>
+        </div>
+
+        <!-- Area Types Interactive Filter Bar -->
+        <div id="area-type-bar" class="area-type-bar" role="group" aria-label="Filter by area type"></div>
+      </header>
+
+      <!-- Left Zoom, Orbit (3D) & Reset Controls -->
+      <div class="zoom-stack" aria-label="Map camera controls">
+        <button id="btn-quick-3d" class="icon-btn icon-btn-3d" type="button" title="Toggle 2D / 3D perspective (3)">3D</button>
+        <div id="orbit-controls" class="orbit-controls is-hidden">
+          <button id="btn-orbit-left" class="icon-btn" type="button" title="Orbit camera left (Shift+Drag)">↺</button>
+          <button id="btn-orbit-right" class="icon-btn" type="button" title="Orbit camera right (Shift+Drag)">↻</button>
+        </div>
+        <button id="btn-zoom-in" class="icon-btn" type="button" title="Zoom in">+</button>
+        <button id="btn-zoom-out" class="icon-btn" type="button" title="Zoom out">−</button>
+        <button id="btn-zoom-reset" class="icon-btn" type="button" title="Reset camera">⌖</button>
+      </div>
+
+      <!-- Clickable Mar / Muntanya Orientation Compass Badge -->
+      <button id="compass-widget" class="compass-widget" type="button" title="Reset orientation (Mar bottom, Muntanya top)">
+        <svg viewBox="-64 -54 128 108" width="98" height="84">
+          <g id="compass-dial">
+            <circle cx="0" cy="0" r="26" class="compass-ring"></circle>
+            <line x1="0" y1="-16" x2="0" y2="16" class="compass-axis"></line>
+            <line x1="-16" y1="0" x2="16" y2="0" class="compass-axis"></line>
+            <g transform="rotate(-52)">
+              <path d="M0,-14 L3.2,-6 L-3.2,-6 Z" class="compass-north"></path>
+            </g>
+            <text x="0" y="-32" text-anchor="middle" class="compass-label">MUNTANYA</text>
+            <text x="0" y="39" text-anchor="middle" class="compass-label">MAR</text>
+            <text x="31" y="3" text-anchor="start" class="compass-label">BESÒS</text>
+            <text x="-31" y="3" text-anchor="end" class="compass-label">LLOB.</text>
+          </g>
+        </svg>
+      </button>
+
+      <!-- Floating Local Concierge Assistant Pop-up Widget -->
+      <section id="assistant-widget" class="assistant-widget" aria-label="Barcelona Local Guide Assistant">
+        <header class="assistant-header">
+          <div class="assistant-identity">
+            <span class="assistant-avatar" aria-hidden="true">✦</span>
+            <div>
+              <div class="assistant-title-row">
+                <h3>Oriol · Guide</h3>
+                <span id="assistant-time-tag" class="assistant-time-tag">LIVE · Sat 17:15</span>
+              </div>
+              <p class="assistant-sub">Live local picks tailored to right now</p>
+            </div>
+          </div>
+          <div class="assistant-header-actions">
+            <button id="btn-assistant-live" class="mini-pill-btn" type="button" title="Sync to live Barcelona time">Live</button>
+            <button id="btn-assistant-minimize" class="close-small" type="button" aria-label="Minimize guide" title="Minimize">−</button>
+          </div>
+        </header>
+
+        <div class="assistant-scroll">
+          <!-- Guide Conversational Message -->
+          <div class="assistant-bubble">
+            <p id="assistant-greeting"></p>
+            <p id="assistant-caveat" class="assistant-caveat is-hidden"></p>
+          </div>
+
+          <!-- Interactive Toggle Questions -->
+          <div class="assistant-controls">
+            <div class="control-block">
+              <span class="control-label">What are you in the mood for?</span>
+              <div id="assistant-vibes" class="pill-wrap"></div>
+            </div>
+
+            <div class="control-block control-row-inline">
+              <span class="control-label">Who’s going?</span>
+              <div id="assistant-settings" class="pill-wrap"></div>
+            </div>
+
+            <!-- Interactive Sliders -->
+            <div class="sliders-box">
+              <label class="slider-row">
+                <div class="slider-head">
+                  <span>Energy</span>
+                  <span id="lbl-energy" class="slider-val">Balanced</span>
+                </div>
+                <input id="sl-energy" type="range" min="1" max="5" step="1" value="3" />
+                <div class="slider-ends"><span>Chill</span><span>Active</span></div>
+              </label>
+
+              <label class="slider-row">
+                <div class="slider-head">
+                  <span>Crowd Vibe</span>
+                  <span id="lbl-crowd" class="slider-val">Low Friction</span>
+                </div>
+                <input id="sl-crowd" type="range" min="1" max="5" step="1" value="2" />
+                <div class="slider-ends"><span>Avoid Crowds</span><span>Love Buzz</span></div>
+              </label>
+
+              <label class="slider-row">
+                <div class="slider-head">
+                  <span>Transit Effort</span>
+                  <span id="lbl-transit" class="slider-val">Nearby</span>
+                </div>
+                <input id="sl-transit" type="range" min="1" max="5" step="1" value="2" />
+                <div class="slider-ends"><span>Low Friction</span><span>Worth Trek</span></div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Ranked Top 3 Recommendations -->
+          <div class="assistant-recs-block">
+            <div class="assistant-recs-head">
+              <span>Recommended Right Now</span>
+              <span class="assistant-recs-hint">Click to fly on map</span>
+            </div>
+            <div id="assistant-recs" class="assistant-recs"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Floating Assistant Trigger Button (Bottom-Right) -->
+      <button id="btn-assistant-fab" class="assistant-fab is-open" type="button" aria-expanded="true" title="Toggle Barcelona Guide Assistant (G)">
+        <span class="fab-orb">✦</span>
+        <span class="fab-label">BCN Guide</span>
+      </button>
+
+      <!-- Bottom Floating Time Dock -->
+      <section class="time-dock" aria-label="Time and cadence controls">
+        <div class="time-dock-top">
+          <div class="time-readout-group">
+            <button id="btn-play" class="play-btn" type="button" aria-label="Play or pause 24-hour cycle" title="Play/Pause (Space)">
+              <span id="play-icon">▶</span>
+            </button>
+            <div class="clock-display">
+              <div class="clock-main">
+                <span id="clock-24h">17:15</span>
+                <span id="clock-12h" class="clock-12h">5:15 PM</span>
+                <button id="btn-live-toggle" class="live-toggle-btn is-live" type="button" title="Toggle real-time Barcelona clock & day (L)">
+                  <span class="live-dot"></span>Live
+                </button>
+              </div>
+              <div class="clock-meta">
+                <span id="light-badge" class="light-pill">Golden Hour</span>
+                <span id="sunset-note" class="sunset-note">Sat · Winter dusk ~17:30</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="context-toggles">
+            <!-- Quick 7-Day Selector -->
+            <div id="weekday-strip" class="weekday-strip" role="group" aria-label="Day of week"></div>
+            <div class="segmented segmented-sm" role="group" aria-label="Season">
+              <button id="btn-season-winter" class="seg-btn is-active" type="button">Winter</button>
+              <button id="btn-season-summer" class="seg-btn" type="button">Summer</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="scrubber-wrap">
+          <div id="scrubber-sky-bar" class="scrubber-sky-bar"></div>
+          <input
+            id="time-slider"
+            class="time-slider"
+            type="range"
+            min="6"
+            max="23.5"
+            step="0.25"
+            value="17.25"
+            aria-label="Time of day"
+          />
+          <div class="scrubber-ticks">
+            <span>06:00</span>
+            <span>09:00</span>
+            <span>12:00</span>
+            <span>15:00</span>
+            <span>18:00</span>
+            <span>21:00</span>
+            <span>23:30</span>
+          </div>
+        </div>
+
+        <div id="presets-row" class="presets-row" role="group" aria-label="Weekly cadence presets"></div>
+      </section>
+      <!-- Mobile Bottom Navigation Bar (iPhone / Mobile PWA) -->
+      <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation">
+        <button id="mob-btn-time" class="mob-nav-btn" type="button" data-mob-sheet="time">
+          <span class="mob-dot-live"></span>
+          <span id="mob-clock-label">17:23</span>
+        </button>
+        <button id="mob-btn-guide" class="mob-nav-btn" type="button" data-mob-sheet="guide">
+          <span>✦</span>
+          <span>Guide</span>
+        </button>
+        <button id="mob-btn-zones" class="mob-nav-btn" type="button" data-mob-sheet="zones">
+          <span>◫</span>
+          <span>Zones</span>
+        </button>
+        <button id="mob-btn-home" class="mob-nav-btn" type="button">
+          <span style="color:#f43f5e">⌂</span>
+          <span>La Pau</span>
+        </button>
+      </nav>
+    </main>
+
+    <!-- Right Explorer Sidebar (becomes slide-up sheet on mobile) -->
+    <aside id="inspector-panel" class="inspector-panel" aria-label="Zone and area explorer">
+      <div class="mobile-sheet-bar">
+        <span class="sheet-grabber"></span>
+        <button id="btn-close-mobile-sidebar" class="close-small" type="button" aria-label="Close panel">✕</button>
+      </div>
+      <div class="panel-scroll">
+        <section class="brief-card">
+          <div class="brief-eyebrow">
+            <span class="pulse-dot"></span>
+            <span id="brief-window">Weekend Midday · Crowd Inversion</span>
+          </div>
+          <h2 id="brief-headline">Drop back into C or B as twilight arrives.</h2>
+          <p id="brief-detail">Winter daylight fades around 17:30.</p>
+        </section>
+
+        <div id="selection-detail-container" class="selection-detail-container is-hidden"></div>
+
+        <section class="zones-section">
+          <div class="sidebar-tabs" role="tablist">
+            <button id="tab-zones" class="sidebar-tab is-active" type="button" role="tab" aria-selected="true">Five Zones (A–E)</button>
+            <button id="tab-areas" class="sidebar-tab" type="button" role="tab" aria-selected="false">Area Types (6)</button>
+          </div>
+          <div id="zones-list" class="zones-list"></div>
+          <div id="areas-list" class="zones-list is-hidden"></div>
+        </section>
+
+        <footer class="panel-footer">
+          <span><kbd>L</kbd> Live</span>
+          <span><kbd>G</kbd> Guide</span>
+          <span><kbd>3</kbd> 2D/3D</span>
+          <span><kbd>Space</kbd> Play</span>
+        </footer>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 24-Hour Rotation Cadence Matrix Modal -->
+  <div id="matrix-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="matrix-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="matrix-title">24-Hour Rotating Zone Cadence</h2>
+          <p id="matrix-subtitle" class="modal-subtitle">Click any hour block to jump the map to that exact moment.</p>
+        </div>
+        <button id="btn-close-matrix" class="icon-btn" type="button" aria-label="Close matrix">✕</button>
+      </div>
+      <div id="matrix-body" class="modal-body"></div>
+      <div class="matrix-legend">
+        <span><i class="leg-box st-prime"></i> Prime</span>
+        <span><i class="leg-box st-good"></i> Good / Active</span>
+        <span><i class="leg-box st-crowded"></i> Peak Crowds</span>
+        <span><i class="leg-box st-perimeter"></i> Perimeter Only</span>
+        <span><i class="leg-box st-off-map"></i> Off Map (Dark / Closed)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive iPhone Screen Mode (Phone Mode) Overlay -->
+  <div id="phone-mode-overlay" class="phone-overlay is-hidden" role="dialog" aria-modal="true" aria-label="iPhone Screen Mode">
+    <div class="phone-stage">
+      <div class="iphone-shell">
+        <div class="iphone-bezel">
+          <div class="iphone-statusbar">
+            <span id="iphone-status-clock" class="iphone-time">17:26</span>
+            <div class="iphone-island" aria-hidden="true"></div>
+            <div class="iphone-icons" aria-hidden="true">
+              <span>5G</span>
+              <span class="iphone-battery"><span></span></span>
+            </div>
+          </div>
+          <iframe id="phone-iframe" class="iphone-iframe" title="Barcelona Mobile Web App on iPhone"></iframe>
+          <div class="iphone-home-bar" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <aside class="phone-sidecard">
+        <div class="phone-eyebrow">iPhone 15 Pro · Mobile Web App</div>
+        <h2>Barcelona in Your Pocket</h2>
+        <p class="phone-desc">
+          Interact with the exact iPhone touch experience on the left — pinch/drag the 3D diorama, tap <strong>Guide</strong> for live La Pau picks, or open the <strong>Time</strong> and <strong>Zones</strong> sheets.
+        </p>
+
+        <div class="share-box">
+          <span class="meta-label">Open Anywhere on Your iPhone (HTTPS)</span>
+          <div class="share-link-row">
+            <code id="iphone-share-url">https://davskr.github.io/barcelona-time-map/</code>
+            <button id="btn-copy-iphone-url" class="copy-btn" type="button">Copy</button>
+          </div>
+          <p class="share-tip">Works over 5G or any Wi-Fi. In iPhone Safari, tap <strong>Share → Add to Home Screen</strong> to install it full-screen.</p>
+        </div>
+
+        <div class="phone-actions">
+          <button id="btn-reload-phone" class="chip-btn" type="button">↻ Reload Phone</button>
+          <button id="btn-exit-phone" class="jump-btn" style="margin-top:0; width:auto; padding: 9px 16px;" type="button">Exit Phone Mode</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

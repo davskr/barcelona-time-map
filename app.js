@@ -1,0 +1,1199 @@
+// Barcelona 2D/3D Illustrative Five-Zone, Area-Type, Live Clock & Concierge Controller
+
+import {
+  ZONES,
+  SPOTS,
+  AREA_TYPES,
+  AREA_DISTRICTS,
+  HOME_LOCATION,
+  SEASONS,
+  PRESETS,
+  evaluateZone,
+  evaluateAreaType,
+  getDaylightState,
+  getTimeBrief,
+  formatHour,
+  formatHour12
+} from './data.js';
+import {
+  WEEKDAYS,
+  VIBE_OPTIONS,
+  SETTING_OPTIONS,
+  getBarcelonaLiveTime,
+  getConciergeRecommendations,
+  getTransitFromLaPau
+} from './concierge.js';
+import { IllustratedMap } from './map-illustrated.js';
+import { LiveStreetMap } from './map-leaflet.js';
+
+const initialLive = getBarcelonaLiveTime();
+const isEmbeddedPhone = new URLSearchParams(window.location.search).get('embedded') === 'phone';
+if (isEmbeddedPhone) {
+  document.documentElement.classList.add('is-embedded-phone');
+}
+const isMobileViewport = () => isEmbeddedPhone || window.matchMedia('(max-width: 900px)').matches;
+
+const state = {
+  isLive: true,
+  liveClockStr: initialLive.exactClock,
+  dayIndex: initialLive.dayIndex,   // 0=Mon .. 6=Sun
+  dayType: initialLive.dayType,     // 'workweek' | 'weekend'
+  season: initialLive.season,       // 'winter' | 'summer'
+  hour: initialLive.hour,           // 6.0 .. 23.5
+  mapView: 'illustrated',           // 'illustrated' | 'street'
+  is3D: false,
+  sidebarTab: 'zones',              // 'zones' | 'areas'
+  selectedZoneId: null,
+  selectedSpotId: null,
+  selectedAreaTypeId: null,
+  selectedHome: false,
+  activeAreaTypes: new Set(AREA_TYPES.map(a => a.id)),
+  showClusters: true,
+  filterPrimeOnly: false,
+  showCadence: false,
+  isPlaying: false,
+  playTimer: null,
+  liveTimer: null,
+  // Mobile bottom sheet: null | 'time' | 'guide' | 'zones'
+  mobileSheet: null,
+  // Assistant Pop-up Widget state (open by default on desktop, closed on mobile until tapped)
+  assistantOpen: !isMobileViewport(),
+  assistant: {
+    vibe: 'any',
+    setting: 'solo',
+    energy: 3,
+    crowdTolerance: 2,
+    transitEffort: 2
+  }
+};
+
+const ENERGY_LABELS = { 1: 'Very Chill', 2: 'Easygoing', 3: 'Balanced', 4: 'Active', 5: 'Full Send' };
+const CROWD_LABELS = { 1: 'Quiet Only', 2: 'Low Friction', 3: 'Moderate', 4: 'Lively', 5: 'Love Buzz' };
+const TRANSIT_LABELS = { 1: 'Right Here', 2: 'Nearby', 3: 'Short Ride', 4: 'Hill / Outer', 5: 'Worth Trek' };
+
+const el = {
+  illustratedContainer: document.getElementById('illustrated-map'),
+  leafletContainer: document.getElementById('leaflet-map'),
+  compassWidget: document.getElementById('compass-widget'),
+  compassDial: document.getElementById('compass-dial'),
+  orientationCaption: document.getElementById('map-orientation-caption'),
+  btnView2D: document.getElementById('btn-view-2d'),
+  btnView3D: document.getElementById('btn-view-3d'),
+  btnViewStreet: document.getElementById('btn-view-street'),
+  btnQuick3D: document.getElementById('btn-quick-3d'),
+  orbitControls: document.getElementById('orbit-controls'),
+  btnOrbitLeft: document.getElementById('btn-orbit-left'),
+  btnOrbitRight: document.getElementById('btn-orbit-right'),
+  btnToggleClusters: document.getElementById('btn-toggle-clusters'),
+  btnToggleCadence: document.getElementById('btn-toggle-cadence'),
+  btnTogglePrime: document.getElementById('btn-toggle-prime'),
+  btnOpenMatrix: document.getElementById('btn-open-matrix'),
+  btnPhoneMode: document.getElementById('btn-phone-mode'),
+  phoneOverlay: document.getElementById('phone-mode-overlay'),
+  phoneIframe: document.getElementById('phone-iframe'),
+  iphoneStatusClock: document.getElementById('iphone-status-clock'),
+  iphoneShareUrl: document.getElementById('iphone-share-url'),
+  btnCopyIphoneUrl: document.getElementById('btn-copy-iphone-url'),
+  btnReloadPhone: document.getElementById('btn-reload-phone'),
+  btnExitPhone: document.getElementById('btn-exit-phone'),
+  timeDock: document.querySelector('.time-dock'),
+  inspectorPanel: document.getElementById('inspector-panel'),
+  btnCloseMobileSidebar: document.getElementById('btn-close-mobile-sidebar'),
+  mobBtnTime: document.getElementById('mob-btn-time'),
+  mobBtnGuide: document.getElementById('mob-btn-guide'),
+  mobBtnZones: document.getElementById('mob-btn-zones'),
+  mobBtnHome: document.getElementById('mob-btn-home'),
+  mobClockLabel: document.getElementById('mob-clock-label'),
+  areaTypeBar: document.getElementById('area-type-bar'),
+  btnZoomIn: document.getElementById('btn-zoom-in'),
+  btnZoomOut: document.getElementById('btn-zoom-out'),
+  btnZoomReset: document.getElementById('btn-zoom-reset'),
+  btnPlay: document.getElementById('btn-play'),
+  playIcon: document.getElementById('play-icon'),
+  btnLiveToggle: document.getElementById('btn-live-toggle'),
+  clock24h: document.getElementById('clock-24h'),
+  clock12h: document.getElementById('clock-12h'),
+  lightBadge: document.getElementById('light-badge'),
+  sunsetNote: document.getElementById('sunset-note'),
+  weekdayStrip: document.getElementById('weekday-strip'),
+  btnWinter: document.getElementById('btn-season-winter'),
+  btnSummer: document.getElementById('btn-season-summer'),
+  timeSlider: document.getElementById('time-slider'),
+  skyBar: document.getElementById('scrubber-sky-bar'),
+  presetsRow: document.getElementById('presets-row'),
+  briefWindow: document.getElementById('brief-window'),
+  briefHeadline: document.getElementById('brief-headline'),
+  briefDetail: document.getElementById('brief-detail'),
+  selectionDetail: document.getElementById('selection-detail-container'),
+  tabZones: document.getElementById('tab-zones'),
+  tabAreas: document.getElementById('tab-areas'),
+  zonesList: document.getElementById('zones-list'),
+  areasList: document.getElementById('areas-list'),
+  matrixModal: document.getElementById('matrix-modal'),
+  matrixBody: document.getElementById('matrix-body'),
+  matrixSubtitle: document.getElementById('matrix-subtitle'),
+  btnCloseMatrix: document.getElementById('btn-close-matrix'),
+  // Assistant DOM
+  assistantWidget: document.getElementById('assistant-widget'),
+  btnAssistantFab: document.getElementById('btn-assistant-fab'),
+  btnAssistantMinimize: document.getElementById('btn-assistant-minimize'),
+  btnAssistantLive: document.getElementById('btn-assistant-live'),
+  assistantTimeTag: document.getElementById('assistant-time-tag'),
+  assistantGreeting: document.getElementById('assistant-greeting'),
+  assistantCaveat: document.getElementById('assistant-caveat'),
+  assistantVibes: document.getElementById('assistant-vibes'),
+  assistantSettings: document.getElementById('assistant-settings'),
+  slEnergy: document.getElementById('sl-energy'),
+  slCrowd: document.getElementById('sl-crowd'),
+  slTransit: document.getElementById('sl-transit'),
+  lblEnergy: document.getElementById('lbl-energy'),
+  lblCrowd: document.getElementById('lbl-crowd'),
+  lblTransit: document.getElementById('lbl-transit'),
+  assistantRecs: document.getElementById('assistant-recs')
+};
+
+const callbacks = {
+  onSelectHome() {
+    state.selectedHome = true;
+    state.selectedSpotId = null;
+    state.selectedZoneId = null;
+    state.selectedAreaTypeId = null;
+    if (state.mapView === 'illustrated') {
+      illustratedMap.focusPoint(HOME_LOCATION.lat, HOME_LOCATION.lng, state.is3D ? 1.45 : 1.35);
+    } else {
+      streetMap.focusPoint(HOME_LOCATION.lat, HOME_LOCATION.lng, 14);
+    }
+    if (isMobileViewport()) state.mobileSheet = 'zones';
+    render();
+  },
+  onSelectZone(zoneId) {
+    state.selectedHome = false;
+    state.selectedSpotId = null;
+    state.selectedAreaTypeId = null;
+    state.selectedZoneId = state.selectedZoneId === zoneId ? null : zoneId;
+    if (isMobileViewport() && state.selectedZoneId) state.mobileSheet = 'zones';
+    render();
+  },
+  onSelectSpot(spotId) {
+    const spot = SPOTS.find(s => s.id === spotId);
+    if (!spot) return;
+    state.selectedHome = false;
+    state.selectedSpotId = spotId;
+    state.selectedZoneId = spot.zone;
+    state.selectedAreaTypeId = null;
+    if (state.mapView === 'illustrated') {
+      illustratedMap.focusPoint(spot.lat, spot.lng, state.is3D ? 1.52 : 1.42);
+    } else {
+      streetMap.focusPoint(spot.lat, spot.lng, 15);
+    }
+    if (isMobileViewport()) {
+      state.mobileSheet = null;
+      state.assistantOpen = false;
+    }
+    render();
+  },
+  onClearSelection() {
+    if (state.selectedZoneId || state.selectedSpotId || state.selectedAreaTypeId || state.selectedHome) {
+      state.selectedHome = false;
+      state.selectedZoneId = null;
+      state.selectedSpotId = null;
+      state.selectedAreaTypeId = null;
+      render();
+    }
+  },
+  onCameraChange({ is3D, bearing }) {
+    if (el.compassDial) {
+      const deg = (bearing * 180) / Math.PI;
+      el.compassDial.setAttribute('transform', `rotate(${deg.toFixed(1)})`);
+    }
+    if (state.is3D !== is3D) {
+      state.is3D = is3D;
+      syncViewButtons();
+    }
+  }
+};
+
+const illustratedMap = new IllustratedMap(el.illustratedContainer, callbacks);
+const streetMap = new LiveStreetMap(el.leafletContainer, callbacks);
+
+function syncToLiveNow() {
+  stopPlayback();
+  const live = getBarcelonaLiveTime();
+  state.isLive = true;
+  state.liveClockStr = live.exactClock;
+  state.dayIndex = live.dayIndex;
+  state.dayType = live.dayType;
+  state.season = live.season;
+  state.hour = live.hour;
+  render();
+}
+
+function exitLiveMode() {
+  if (state.isLive) {
+    state.isLive = false;
+  }
+}
+
+function initWeekdayStrip() {
+  el.weekdayStrip.innerHTML = WEEKDAYS.map(d => `
+    <button
+      type="button"
+      class="day-btn ${d.dayType === 'weekend' ? 'is-weekend' : ''}"
+      data-day-idx="${d.idx}"
+      title="${d.full} (${d.dayType === 'weekend' ? 'Weekend' : 'Workweek'})"
+    >${d.short.slice(0, 2)}</button>
+  `).join('');
+
+  el.weekdayStrip.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-day-idx]');
+    if (!btn) return;
+    exitLiveMode();
+    const idx = parseInt(btn.dataset.dayIdx, 10);
+    state.dayIndex = idx;
+    state.dayType = WEEKDAYS[idx].dayType;
+    render();
+  });
+}
+
+function initPresets() {
+  el.presetsRow.innerHTML = PRESETS.map(p => `
+    <button class="preset-btn" data-preset="${p.id}" type="button">
+      <span class="preset-title">${p.label}</span>
+      <span class="preset-time">${p.timeRange}</span>
+    </button>
+  `).join('');
+
+  el.presetsRow.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-preset]');
+    if (!btn) return;
+    const preset = PRESETS.find(p => p.id === btn.dataset.preset);
+    if (!preset) return;
+    stopPlayback();
+    exitLiveMode();
+    state.dayType = preset.dayType;
+    state.dayIndex = preset.dayType === 'weekend' ? 5 : 2; // Sat or Wed
+    state.hour = preset.hour;
+    el.timeSlider.value = String(state.hour);
+    render();
+  });
+}
+
+function initAssistantControls() {
+  el.assistantVibes.innerHTML = VIBE_OPTIONS.map(v => `
+    <button type="button" class="q-pill" data-vibe="${v.id}">${v.label}</button>
+  `).join('');
+
+  el.assistantSettings.innerHTML = SETTING_OPTIONS.map(s => `
+    <button type="button" class="q-pill" data-setting="${s.id}">${s.label}</button>
+  `).join('');
+
+  el.assistantVibes.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-vibe]');
+    if (!btn) return;
+    state.assistant.vibe = btn.dataset.vibe;
+    renderAssistant();
+  });
+
+  el.assistantSettings.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-setting]');
+    if (!btn) return;
+    state.assistant.setting = btn.dataset.setting;
+    renderAssistant();
+  });
+
+  el.slEnergy.addEventListener('input', (e) => {
+    state.assistant.energy = parseInt(e.target.value, 10);
+    renderAssistant();
+  });
+  el.slCrowd.addEventListener('input', (e) => {
+    state.assistant.crowdTolerance = parseInt(e.target.value, 10);
+    renderAssistant();
+  });
+  el.slTransit.addEventListener('input', (e) => {
+    state.assistant.transitEffort = parseInt(e.target.value, 10);
+    renderAssistant();
+  });
+
+  el.assistantRecs.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-rec-spot]');
+    if (!card) return;
+    const spotId = card.dataset.recSpot;
+    // Ensure its area type isn't filtered out
+    const spot = SPOTS.find(s => s.id === spotId);
+    if (spot && !state.activeAreaTypes.has(spot.areaType)) {
+      state.activeAreaTypes.add(spot.areaType);
+    }
+    callbacks.onSelectSpot(spotId);
+  });
+}
+
+function renderAssistant() {
+  const showGuide = isMobileViewport() ? state.mobileSheet === 'guide' : state.assistantOpen;
+  el.assistantWidget.classList.toggle('is-hidden', !showGuide);
+  el.btnAssistantFab.classList.toggle('is-open', state.assistantOpen);
+  el.btnAssistantFab.setAttribute('aria-expanded', String(showGuide));
+
+  // Hide compass gently only when assistant is open on desktop so they never touch
+  el.compassWidget.classList.toggle('is-hidden', state.mapView !== 'illustrated' || state.assistantOpen);
+
+  // Sync pill & slider UI
+  el.assistantVibes.querySelectorAll('[data-vibe]').forEach(b => {
+    b.classList.toggle('is-active', b.dataset.vibe === state.assistant.vibe);
+  });
+  el.assistantSettings.querySelectorAll('[data-setting]').forEach(b => {
+    b.classList.toggle('is-active', b.dataset.setting === state.assistant.setting);
+  });
+
+  el.slEnergy.value = String(state.assistant.energy);
+  el.slCrowd.value = String(state.assistant.crowdTolerance);
+  el.slTransit.value = String(state.assistant.transitEffort);
+  el.lblEnergy.textContent = ENERGY_LABELS[state.assistant.energy];
+  el.lblCrowd.textContent = CROWD_LABELS[state.assistant.crowdTolerance];
+  el.lblTransit.textContent = TRANSIT_LABELS[state.assistant.transitEffort];
+
+  el.btnAssistantLive.classList.toggle('is-live', state.isLive);
+
+  const result = getConciergeRecommendations({
+    dayIndex: state.dayIndex,
+    dayType: state.dayType,
+    season: state.season,
+    hour: state.hour,
+    isLive: state.isLive,
+    ...state.assistant
+  });
+
+  el.assistantTimeTag.textContent = state.isLive
+    ? `LIVE · ${WEEKDAYS[state.dayIndex].short} ${state.liveClockStr}`
+    : result.timeTag;
+  el.assistantGreeting.textContent = result.greeting;
+
+  if (result.caveat) {
+    el.assistantCaveat.textContent = result.caveat;
+    el.assistantCaveat.classList.remove('is-hidden');
+  } else {
+    el.assistantCaveat.classList.add('is-hidden');
+  }
+
+  el.assistantRecs.innerHTML = result.recommendations.map((rec, i) => `
+    <button
+      type="button"
+      class="rec-card ${i === 0 ? 'is-top-pick' : ''}"
+      style="--rec-color: ${rec.area.color}"
+      data-rec-spot="${rec.spot.id}"
+    >
+      <div class="rec-top">
+        <div class="rec-badges">
+          <span class="rec-rank" style="background: ${rec.area.color}">${i === 0 ? 'Top Pick' : `#${i + 1}`}</span>
+          <span class="rec-tag">${rec.zone.code} · ${rec.area.label}</span>
+        </div>
+        <span class="rec-match">${rec.matchPct}% match</span>
+      </div>
+      <div class="rec-name">${rec.spot.name}</div>
+      <div class="rec-why">${rec.whyNow}</div>
+    </button>
+  `).join('');
+}
+
+function renderAreaTypeBar() {
+  const allActive = state.activeAreaTypes.size === AREA_TYPES.length;
+  el.areaTypeBar.innerHTML = `
+    <button type="button" class="area-pill ${allActive ? 'is-active' : ''}" data-area-filter="all">
+      All Areas
+    </button>
+    ${AREA_TYPES.map(a => {
+      const isolated = !allActive && state.activeAreaTypes.has(a.id);
+      return `
+        <button
+          type="button"
+          class="area-pill ${isolated ? 'is-active' : ''}"
+          style="${isolated ? `--pill-bg:${a.color}; --pill-fg:#ffffff;` : ''}"
+          data-area-filter="${a.id}"
+          title="${a.fullLabel}: ${a.description}"
+        >
+          <span class="area-dot" style="background:${isolated ? '#ffffff' : a.color}"></span>
+          ${a.label}
+        </button>
+      `;
+    }).join('')}
+  `;
+}
+
+function toggleAreaTypeFilter(areaId, multi = false) {
+  if (areaId === 'all') {
+    state.activeAreaTypes = new Set(AREA_TYPES.map(a => a.id));
+    state.selectedAreaTypeId = null;
+    render();
+    return;
+  }
+
+  const allActive = state.activeAreaTypes.size === AREA_TYPES.length;
+  if (multi) {
+    if (allActive) {
+      state.activeAreaTypes = new Set([areaId]);
+    } else if (state.activeAreaTypes.has(areaId)) {
+      state.activeAreaTypes.delete(areaId);
+      if (state.activeAreaTypes.size === 0) {
+        state.activeAreaTypes = new Set(AREA_TYPES.map(a => a.id));
+      }
+    } else {
+      state.activeAreaTypes.add(areaId);
+    }
+  } else {
+    if (!allActive && state.activeAreaTypes.size === 1 && state.activeAreaTypes.has(areaId)) {
+      state.activeAreaTypes = new Set(AREA_TYPES.map(a => a.id));
+      state.selectedAreaTypeId = null;
+    } else {
+      state.activeAreaTypes = new Set([areaId]);
+      state.selectedAreaTypeId = areaId;
+      state.selectedZoneId = null;
+      state.selectedSpotId = null;
+    }
+  }
+  render();
+}
+
+function updateSkyBar() {
+  const s = SEASONS[state.season];
+  const minH = 6.0;
+  const maxH = 23.5;
+  const pct = (h) => Math.max(0, Math.min(100, ((h - minH) / (maxH - minH)) * 100)).toFixed(1);
+  const sr = pct(s.sunrise);
+  const ss = pct(s.sunset);
+  const duskEnd = pct(s.duskEnd);
+
+  el.skyBar.style.background = `linear-gradient(90deg,
+    #1e293b 0%,
+    #3b4f78 ${Math.max(0, sr - 4)}%,
+    #f59e0b ${sr}%,
+    #7dd3fc ${Math.min(100, Number(sr) + 9)}%,
+    #38bdf8 ${Math.max(0, ss - 10)}%,
+    #f97316 ${ss}%,
+    #4c1d95 ${duskEnd}%,
+    #0f172a 100%)`;
+}
+
+function getEvaluations() {
+  const map = {};
+  ZONES.forEach(z => { map[z.id] = evaluateZone(z.id, state.dayType, state.season, state.hour); });
+  return map;
+}
+
+function getAreaEvaluations() {
+  const map = {};
+  AREA_TYPES.forEach(a => { map[a.id] = evaluateAreaType(a.id, state.dayType, state.season, state.hour); });
+  return map;
+}
+
+function syncViewButtons() {
+  const isIll = state.mapView === 'illustrated';
+  el.btnView2D.classList.toggle('is-active', isIll && !state.is3D);
+  el.btnView3D.classList.toggle('is-active', isIll && state.is3D);
+  el.btnViewStreet.classList.toggle('is-active', !isIll);
+  el.btnQuick3D.classList.toggle('is-active', isIll && state.is3D);
+  el.btnQuick3D.textContent = isIll && state.is3D ? '2D' : '3D';
+  el.orbitControls.classList.toggle('is-hidden', !(isIll && state.is3D));
+
+  if (!isIll) {
+    el.orientationCaption.textContent = 'True North Street Map · Live Day/Night Tiles';
+  } else if (state.is3D) {
+    el.orientationCaption.textContent = 'Illustrative 3D Diorama · Drag to Pan · Shift+Drag to Orbit';
+  } else {
+    el.orientationCaption.textContent = 'Illustrative 2D · Mar (Bottom) ↔ Muntanya (Top)';
+  }
+}
+
+function renderZonesList(evaluations) {
+  el.zonesList.innerHTML = ZONES.map(zone => {
+    const ev = evaluations[zone.id];
+    const isSelected = state.selectedZoneId === zone.id;
+    return `
+      <button
+        type="button"
+        class="zone-card ${isSelected ? 'is-selected' : ''} ${ev.status === 'off-map' ? 'is-off-map' : ''}"
+        style="--zone-color: ${zone.color}"
+        data-zone-card="${zone.id}"
+      >
+        <div class="zone-card-top">
+          <div class="zone-id-group">
+            <span class="zone-letter-badge" style="background: ${zone.color}">${zone.id}</span>
+            <div>
+              <div class="zone-card-name">${zone.name}</div>
+              <div class="zone-card-sub">${zone.subtitle}</div>
+            </div>
+          </div>
+          <span class="status-pill status-${ev.status}">${ev.statusLabel}</span>
+        </div>
+        <div class="zone-meter">
+          <div class="zone-meter-fill" style="width: ${ev.score}%; background: ${zone.color}"></div>
+        </div>
+        <p class="zone-reason">${ev.reason}</p>
+      </button>
+    `;
+  }).join('');
+}
+
+function renderAreasList(areaEvaluations) {
+  const allActive = state.activeAreaTypes.size === AREA_TYPES.length;
+  el.areasList.innerHTML = AREA_TYPES.map(area => {
+    const ev = areaEvaluations[area.id];
+    const count = SPOTS.filter(s => s.areaType === area.id).length;
+    const isSelected = !allActive && state.activeAreaTypes.has(area.id);
+    return `
+      <button
+        type="button"
+        class="zone-card ${isSelected ? 'is-selected' : ''} ${ev.status === 'off-map' ? 'is-off-map' : ''}"
+        style="--zone-color: ${area.color}"
+        data-area-card="${area.id}"
+      >
+        <div class="zone-card-top">
+          <div class="zone-id-group">
+            <span class="zone-letter-badge" style="background: ${area.color}; border-radius: 50%;">${area.label[0]}</span>
+            <div>
+              <div class="zone-card-name">${area.fullLabel}</div>
+              <div class="zone-card-sub">${count} curated spots on map</div>
+            </div>
+          </div>
+          <span class="status-pill status-${ev.status}">${ev.label}</span>
+        </div>
+        <div class="zone-meter">
+          <div class="zone-meter-fill" style="width: ${ev.score}%; background: ${area.color}"></div>
+        </div>
+        <p class="zone-reason">${ev.note}</p>
+      </button>
+    `;
+  }).join('');
+}
+
+function renderSelectionDetail(evaluations, areaEvaluations) {
+  if (state.selectedHome) {
+    const nearest = [...SPOTS]
+      .map(s => ({ spot: s, transit: getTransitFromLaPau(s.id) }))
+      .sort((a, b) => a.transit.mins - b.transit.mins)
+      .slice(0, 5);
+    el.selectionDetail.classList.remove('is-hidden');
+    el.selectionDetail.innerHTML = `
+      <div class="detail-card" style="border-color: #f43f5e">
+        <div class="detail-header">
+          <div>
+            <span class="detail-kicker" style="color: #f43f5e">
+              Home Base · ${HOME_LOCATION.metro}
+            </span>
+            <h3 class="detail-title">${HOME_LOCATION.name}</h3>
+          </div>
+          <button class="close-small" data-action="close-detail" type="button" aria-label="Close">✕</button>
+        </div>
+        <p class="detail-body">${HOME_LOCATION.note}</p>
+        <div class="meta-label" style="margin-bottom: 6px;">Fastest Direct Spots From La Pau</div>
+        <div class="spot-list-mini">
+          ${nearest.map(({ spot, transit }) => `
+            <button type="button" class="spot-row-btn" data-focus-spot="${spot.id}">
+              <span>
+                <span class="spot-row-name">${spot.name}</span>
+                <span class="spot-row-tag">${transit.mins} min · ${transit.route}</span>
+              </span>
+              <span style="color: #f43f5e; font-weight: 700;">→</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (state.selectedSpotId) {
+    const spot = SPOTS.find(s => s.id === state.selectedSpotId);
+    const zone = ZONES.find(z => z.id === spot.zone);
+    const areaMeta = AREA_TYPES.find(a => a.id === spot.areaType);
+    const transit = getTransitFromLaPau(spot.id);
+    const ev = evaluations[spot.zone];
+    el.selectionDetail.classList.remove('is-hidden');
+    el.selectionDetail.innerHTML = `
+      <div class="detail-card" style="border-color: ${areaMeta.color}">
+        <div class="detail-header">
+          <div>
+            <span class="detail-kicker" style="color: ${areaMeta.color}">
+              ${areaMeta.label} · ${zone.code} (${zone.name})
+            </span>
+            <h3 class="detail-title">${spot.name}</h3>
+          </div>
+          <button class="close-small" data-action="close-detail" type="button" aria-label="Close">✕</button>
+        </div>
+        <p class="detail-body">${spot.vibe}</p>
+        <p class="detail-body" style="color: var(--text-primary); font-weight: 500;">Tip: ${spot.tip}</p>
+        <div class="detail-meta-grid">
+          <div class="meta-box">
+            <span class="meta-label">From Home (La Pau)</span>
+            <span class="meta-value" style="color:#f43f5e">~${transit.mins} min · ${transit.line}</span>
+          </div>
+          <div class="meta-box">
+            <span class="meta-label">Route</span>
+            <span class="meta-value">${transit.route}</span>
+          </div>
+          <div class="meta-box">
+            <span class="meta-label">Now (${formatHour(state.hour)})</span>
+            <span class="meta-value">${ev.statusLabel}</span>
+          </div>
+          <div class="meta-box">
+            <span class="meta-label">Best Window</span>
+            <span class="meta-value">${spot.bestLabel}</span>
+          </div>
+        </div>
+        <button class="jump-btn" data-jump-spot="${spot.id}" type="button">
+          Jump Clock to Optimal Window (${spot.bestTime.dayType === 'weekend' ? 'Weekend' : 'Workweek'} · ${formatHour(spot.bestTime.hour)})
+        </button>
+      </div>
+    `;
+    return;
+  }
+
+  if (state.selectedAreaTypeId) {
+    const area = AREA_TYPES.find(a => a.id === state.selectedAreaTypeId);
+    const ev = areaEvaluations[area.id];
+    const matchingSpots = SPOTS.filter(s => s.areaType === area.id);
+    const matchingDistricts = AREA_DISTRICTS.filter(d => d.type === area.id);
+    el.selectionDetail.classList.remove('is-hidden');
+    el.selectionDetail.innerHTML = `
+      <div class="detail-card" style="border-color: ${area.color}">
+        <div class="detail-header">
+          <div>
+            <span class="detail-kicker" style="color: ${area.color}">
+              Area Type · ${ev.label}
+            </span>
+            <h3 class="detail-title">${area.fullLabel}</h3>
+          </div>
+          <button class="close-small" data-action="clear-area-filter" type="button" aria-label="Show all areas">✕</button>
+        </div>
+        <p class="detail-body">${area.description} ${ev.note}</p>
+        ${matchingDistricts.length ? `
+          <div class="meta-box" style="margin-bottom: 10px;">
+            <span class="meta-label">Highlighted Map Districts</span>
+            <span class="meta-value" style="font-weight: 500; font-size: 11.5px; color: var(--text-secondary);">
+              ${matchingDistricts.map(d => d.name).join(' · ')}
+            </span>
+          </div>
+        ` : ''}
+        <div class="meta-label" style="margin-bottom: 6px;">Places in ${area.label} (${matchingSpots.length})</div>
+        <div class="spot-list-mini">
+          ${matchingSpots.map(s => `
+            <button type="button" class="spot-row-btn" data-focus-spot="${s.id}">
+              <span>
+                <span class="spot-row-name">${s.name}</span>
+                <span class="spot-row-tag">Zone ${s.zone} · ${s.bestLabel}</span>
+              </span>
+              <span style="color: ${area.color}; font-weight: 700;">→</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (state.selectedZoneId) {
+    const zone = ZONES.find(z => z.id === state.selectedZoneId);
+    const ev = evaluations[zone.id];
+    const zoneSpots = SPOTS.filter(s => s.zone === zone.id);
+    el.selectionDetail.classList.remove('is-hidden');
+    el.selectionDetail.innerHTML = `
+      <div class="detail-card" style="border-color: ${zone.color}">
+        <div class="detail-header">
+          <div>
+            <span class="detail-kicker" style="color: ${zone.color}">
+              ${zone.code} · ${zone.bandLabel}
+            </span>
+            <h3 class="detail-title">${zone.name}</h3>
+          </div>
+          <button class="close-small" data-action="close-detail" type="button" aria-label="Close">✕</button>
+        </div>
+        <p class="detail-body">${zone.coreThesis}</p>
+        <div class="detail-meta-grid">
+          <div class="meta-box">
+            <span class="meta-label">Crowd Wave</span>
+            <span class="meta-value">${ev.crowd}</span>
+          </div>
+          <div class="meta-box">
+            <span class="meta-label">Visibility</span>
+            <span class="meta-value">${ev.light}</span>
+          </div>
+        </div>
+        <div class="meta-box" style="margin-bottom: 10px;">
+          <span class="meta-label">Friction / Avoid</span>
+          <span class="meta-value" style="font-weight: 500; font-size: 11.5px; color: var(--text-secondary);">${zone.avoidWindows}</span>
+        </div>
+        <div class="meta-label" style="margin-bottom: 6px;">Explore Anchors in ${zone.code} (${zoneSpots.length})</div>
+        <div class="spot-list-mini">
+          ${zoneSpots.map(s => {
+            const meta = AREA_TYPES.find(a => a.id === s.areaType);
+            return `
+              <button type="button" class="spot-row-btn" data-focus-spot="${s.id}">
+                <span>
+                  <span class="spot-row-name">${s.name}</span>
+                  <span class="spot-row-tag">${meta ? meta.label : s.tag} · ${s.bestLabel}</span>
+                </span>
+                <span style="color: ${meta ? meta.color : zone.color}; font-weight: 700;">→</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  el.selectionDetail.classList.add('is-hidden');
+  el.selectionDetail.innerHTML = '';
+}
+
+function renderMatrix() {
+  const hours = [];
+  for (let h = 6; h <= 23; h++) hours.push(h);
+
+  const seasonObj = SEASONS[state.season];
+  el.matrixSubtitle.textContent = `${seasonObj.label} schedule (sunset ${formatHour(seasonObj.sunset)}). Click any hour cell to inspect that state on the map.`;
+
+  const renderGrid = (dayType, title) => {
+    const headerRow = `
+      <div></div>
+      ${hours.map(h => `<div class="matrix-hour-hdr">${String(h).padStart(2, '0')}</div>`).join('')}
+    `;
+    const rows = ZONES.map(zone => {
+      const cells = hours.map(h => {
+        const ev = evaluateZone(zone.id, dayType, state.season, h + 0.25);
+        return `<button
+          type="button"
+          class="matrix-cell st-${ev.status}"
+          title="${zone.code} ${zone.name} · ${dayType} ${formatHour(h)} — ${ev.statusLabel}"
+          data-m-day="${dayType}"
+          data-m-hour="${h}"
+          data-m-zone="${zone.id}"
+        ></button>`;
+      }).join('');
+      return `
+        <div class="matrix-zone-lbl">
+          <span class="zone-letter-badge" style="width:20px;height:20px;font-size:10px;background:${zone.color}">${zone.id}</span>
+          <span>${zone.name}</span>
+        </div>
+        ${cells}
+      `;
+    }).join('');
+
+    return `
+      <div class="matrix-block">
+        <h3>${title}</h3>
+        <div class="matrix-grid">${headerRow}${rows}</div>
+      </div>
+    `;
+  };
+
+  el.matrixBody.innerHTML =
+    renderGrid('workweek', 'Workweek (Mon–Fri)') +
+    renderGrid('weekend', 'Weekend (Sat–Sun)');
+}
+
+function render() {
+  const evaluations = getEvaluations();
+  const areaEvaluations = getAreaEvaluations();
+  const daylight = getDaylightState(state.season, state.hour);
+  const brief = getTimeBrief(state.dayType, state.season, state.hour);
+  const seasonObj = SEASONS[state.season];
+  const wd = WEEKDAYS[state.dayIndex];
+
+  document.documentElement.setAttribute('data-theme', daylight.theme);
+
+  // Clock & Live metadata
+  el.clock24h.textContent = state.isLive ? state.liveClockStr : formatHour(state.hour);
+  el.clock12h.textContent = formatHour12(state.hour);
+  el.btnLiveToggle.classList.toggle('is-live', state.isLive);
+  el.lightBadge.textContent = daylight.label;
+  el.sunsetNote.textContent = `${wd.short} · ${seasonObj.label} dusk ~${formatHour(seasonObj.sunset)}`;
+  el.timeSlider.value = String(state.hour);
+  updateSkyBar();
+
+  // Weekday strip active state
+  el.weekdayStrip.querySelectorAll('[data-day-idx]').forEach(btn => {
+    btn.classList.toggle('is-active', parseInt(btn.dataset.dayIdx, 10) === state.dayIndex);
+  });
+
+  // Toggles
+  el.btnWinter.classList.toggle('is-active', state.season === 'winter');
+  el.btnSummer.classList.toggle('is-active', state.season === 'summer');
+  el.btnToggleClusters.classList.toggle('is-active', state.showClusters);
+  el.btnToggleCadence.classList.toggle('is-active', state.showCadence);
+  el.btnTogglePrime.classList.toggle('is-active', state.filterPrimeOnly);
+  syncViewButtons();
+
+  // Mobile sheet state & bottom nav labels
+  const dispClock = state.isLive ? state.liveClockStr : formatHour(state.hour);
+  el.mobClockLabel.textContent = `${wd.short} ${dispClock}`;
+  el.timeDock.classList.toggle('is-mobile-open', state.mobileSheet === 'time');
+  el.inspectorPanel.classList.toggle('is-mobile-open', state.mobileSheet === 'zones');
+  el.mobBtnTime.classList.toggle('is-active', state.mobileSheet === 'time');
+  el.mobBtnGuide.classList.toggle('is-active', state.mobileSheet === 'guide');
+  el.mobBtnZones.classList.toggle('is-active', state.mobileSheet === 'zones');
+
+  // Map layer visibility
+  el.illustratedContainer.classList.toggle('is-active', state.mapView === 'illustrated');
+  el.leafletContainer.classList.toggle('is-active', state.mapView === 'street');
+
+  // Area filter strip
+  renderAreaTypeBar();
+
+  // Presets active state
+  document.querySelectorAll('[data-preset]').forEach(btn => {
+    const p = PRESETS.find(pr => pr.id === btn.dataset.preset);
+    const active = p && p.dayType === state.dayType && Math.abs(p.hour - state.hour) <= 1.25;
+    btn.classList.toggle('is-active', Boolean(active));
+  });
+
+  // Sidebar tabs
+  el.tabZones.classList.toggle('is-active', state.sidebarTab === 'zones');
+  el.tabAreas.classList.toggle('is-active', state.sidebarTab === 'areas');
+  el.tabZones.setAttribute('aria-selected', String(state.sidebarTab === 'zones'));
+  el.tabAreas.setAttribute('aria-selected', String(state.sidebarTab === 'areas'));
+  el.zonesList.classList.toggle('is-hidden', state.sidebarTab !== 'zones');
+  el.areasList.classList.toggle('is-hidden', state.sidebarTab !== 'areas');
+
+  // Brief
+  el.briefWindow.textContent = `${state.isLive ? 'LIVE BCN · ' : ''}${brief.windowTitle}`;
+  el.briefHeadline.textContent = brief.headline;
+  el.briefDetail.textContent = brief.detail;
+
+  // Sidebar & Assistant
+  renderZonesList(evaluations);
+  renderAreasList(areaEvaluations);
+  renderSelectionDetail(evaluations, areaEvaluations);
+  renderAssistant();
+
+  // Sync map engines
+  illustratedMap.update({
+    evaluations,
+    areaEvaluations,
+    selectedZoneId: state.selectedZoneId,
+    selectedSpotId: state.selectedSpotId,
+    activeAreaTypes: state.activeAreaTypes,
+    showClusters: state.showClusters,
+    filterPrimeOnly: state.filterPrimeOnly,
+    showCadence: state.showCadence,
+    dayType: state.dayType,
+    theme: daylight.theme,
+    hour: state.hour
+  });
+
+  if (state.mapView === 'street' && streetMap.ensureInitialized()) {
+    streetMap.update({
+      evaluations,
+      selectedZoneId: state.selectedZoneId,
+      selectedSpotId: state.selectedSpotId,
+      activeAreaTypes: state.activeAreaTypes,
+      filterPrimeOnly: state.filterPrimeOnly,
+      isDark: daylight.theme === 'night' || daylight.theme === 'dusk'
+    });
+  }
+}
+
+function switchTo2D() {
+  state.mapView = 'illustrated';
+  state.is3D = false;
+  illustratedMap.set3D(false);
+  render();
+}
+
+function switchTo3D() {
+  state.mapView = 'illustrated';
+  state.is3D = true;
+  illustratedMap.set3D(true);
+  render();
+}
+
+function togglePlayback() {
+  if (state.isPlaying) {
+    stopPlayback();
+  } else {
+    exitLiveMode();
+    state.isPlaying = true;
+    el.playIcon.textContent = '❚❚';
+    state.playTimer = setInterval(() => {
+      state.hour += 0.25;
+      if (state.hour > 23.5) state.hour = 6.0;
+      render();
+    }, 420);
+  }
+}
+
+function stopPlayback() {
+  state.isPlaying = false;
+  el.playIcon.textContent = '▶';
+  if (state.playTimer) {
+    clearInterval(state.playTimer);
+    state.playTimer = null;
+  }
+}
+
+function startLiveClockTick() {
+  state.liveTimer = setInterval(() => {
+    if (!state.isLive) return;
+    const live = getBarcelonaLiveTime();
+    if (live.exactClock !== state.liveClockStr || live.dayIndex !== state.dayIndex) {
+      state.liveClockStr = live.exactClock;
+      state.dayIndex = live.dayIndex;
+      state.dayType = live.dayType;
+      state.season = live.season;
+      state.hour = live.hour;
+      render();
+    }
+  }, 15000);
+}
+
+function bindEvents() {
+  el.timeSlider.addEventListener('input', (e) => {
+    stopPlayback();
+    exitLiveMode();
+    state.hour = parseFloat(e.target.value);
+    render();
+  });
+
+  el.btnPlay.addEventListener('click', togglePlayback);
+
+  el.btnLiveToggle.addEventListener('click', () => {
+    if (state.isLive) {
+      exitLiveMode();
+      render();
+    } else {
+      syncToLiveNow();
+    }
+  });
+
+  el.btnAssistantLive.addEventListener('click', syncToLiveNow);
+
+  el.btnAssistantFab.addEventListener('click', () => {
+    state.assistantOpen = !state.assistantOpen;
+    renderAssistant();
+  });
+  el.btnAssistantMinimize.addEventListener('click', () => {
+    state.assistantOpen = false;
+    state.mobileSheet = null;
+    render();
+  });
+
+  // Mobile bottom nav
+  const toggleMobileSheet = (sheetName) => {
+    state.mobileSheet = state.mobileSheet === sheetName ? null : sheetName;
+    if (sheetName === 'guide') state.assistantOpen = state.mobileSheet === 'guide';
+    render();
+  };
+  el.mobBtnTime.addEventListener('click', () => toggleMobileSheet('time'));
+  el.mobBtnGuide.addEventListener('click', () => toggleMobileSheet('guide'));
+  el.mobBtnZones.addEventListener('click', () => toggleMobileSheet('zones'));
+  el.mobBtnHome.addEventListener('click', () => {
+    state.mobileSheet = null;
+    callbacks.onSelectHome();
+  });
+  el.btnCloseMobileSidebar.addEventListener('click', () => {
+    state.mobileSheet = null;
+    render();
+  });
+
+  el.btnToggleClusters.addEventListener('click', () => { state.showClusters = !state.showClusters; render(); });
+
+  // iPhone Screen Mode (Phone Mode)
+  const openPhoneMode = () => {
+    if (isEmbeddedPhone) return;
+    if (el.iphoneStatusClock) el.iphoneStatusClock.textContent = getBarcelonaLiveTime().exactClock;
+    if (!el.phoneIframe.getAttribute('src')) {
+      el.phoneIframe.setAttribute('src', './index.html?embedded=phone');
+    }
+    el.phoneOverlay.classList.remove('is-hidden');
+  };
+  const closePhoneMode = () => {
+    el.phoneOverlay.classList.add('is-hidden');
+  };
+  if (el.btnPhoneMode) el.btnPhoneMode.addEventListener('click', openPhoneMode);
+  if (el.btnExitPhone) el.btnExitPhone.addEventListener('click', closePhoneMode);
+  if (el.btnReloadPhone) {
+    el.btnReloadPhone.addEventListener('click', () => {
+      el.phoneIframe.setAttribute('src', `./index.html?embedded=phone&t=${Date.now()}`);
+    });
+  }
+  if (el.btnCopyIphoneUrl) {
+    el.btnCopyIphoneUrl.addEventListener('click', async () => {
+      const url = el.iphoneShareUrl.textContent.trim();
+      try {
+        await navigator.clipboard.writeText(url);
+        el.btnCopyIphoneUrl.textContent = 'Copied!';
+        setTimeout(() => { el.btnCopyIphoneUrl.textContent = 'Copy'; }, 1800);
+      } catch {
+        el.btnCopyIphoneUrl.textContent = 'Select URL';
+      }
+    });
+  }
+  if (el.phoneOverlay) {
+    el.phoneOverlay.addEventListener('click', (e) => {
+      if (e.target === el.phoneOverlay) closePhoneMode();
+    });
+  }
+
+  el.btnWinter.addEventListener('click', () => { exitLiveMode(); state.season = 'winter'; render(); });
+  el.btnSummer.addEventListener('click', () => { exitLiveMode(); state.season = 'summer'; render(); });
+
+  el.btnView2D.addEventListener('click', switchTo2D);
+  el.btnView3D.addEventListener('click', switchTo3D);
+  el.btnViewStreet.addEventListener('click', () => {
+    state.mapView = 'street';
+    streetMap.ensureInitialized();
+    render();
+    streetMap.invalidate();
+  });
+
+  el.btnQuick3D.addEventListener('click', () => {
+    if (state.mapView !== 'illustrated') switchTo3D();
+    else if (state.is3D) switchTo2D();
+    else switchTo3D();
+  });
+
+  el.btnOrbitLeft.addEventListener('click', () => illustratedMap.orbitBy(-25));
+  el.btnOrbitRight.addEventListener('click', () => illustratedMap.orbitBy(25));
+  el.compassWidget.addEventListener('click', () => illustratedMap.resetCompass());
+
+  el.btnToggleCadence.addEventListener('click', () => { state.showCadence = !state.showCadence; render(); });
+  el.btnTogglePrime.addEventListener('click', () => { state.filterPrimeOnly = !state.filterPrimeOnly; render(); });
+
+  el.areaTypeBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-area-filter]');
+    if (!btn) return;
+    toggleAreaTypeFilter(btn.dataset.areaFilter, e.metaKey || e.ctrlKey || e.shiftKey);
+  });
+
+  el.btnZoomIn.addEventListener('click', () => {
+    if (state.mapView === 'illustrated') illustratedMap.setZoom(illustratedMap.targetCamera.zoom * 1.2);
+    else streetMap.zoomIn();
+  });
+  el.btnZoomOut.addEventListener('click', () => {
+    if (state.mapView === 'illustrated') illustratedMap.setZoom(illustratedMap.targetCamera.zoom * 0.82);
+    else streetMap.zoomOut();
+  });
+  el.btnZoomReset.addEventListener('click', () => {
+    if (state.mapView === 'illustrated') illustratedMap.resetView();
+    else streetMap.resetView();
+  });
+
+  el.tabZones.addEventListener('click', () => { state.sidebarTab = 'zones'; render(); });
+  el.tabAreas.addEventListener('click', () => { state.sidebarTab = 'areas'; render(); });
+
+  el.zonesList.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-zone-card]');
+    if (!card) return;
+    const zoneId = card.dataset.zoneCard;
+    callbacks.onSelectZone(zoneId);
+    const zone = ZONES.find(z => z.id === zoneId);
+    if (zone && state.selectedZoneId) {
+      if (state.mapView === 'illustrated') {
+        illustratedMap.focusPoint(zone.labelAnchor[0], zone.labelAnchor[1], state.is3D ? 1.32 : 1.22);
+      } else {
+        streetMap.focusPoint(zone.labelAnchor[0], zone.labelAnchor[1], 13.5);
+      }
+    }
+  });
+
+  el.areasList.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-area-card]');
+    if (!card) return;
+    toggleAreaTypeFilter(card.dataset.areaCard, false);
+  });
+
+  el.selectionDetail.addEventListener('click', (e) => {
+    if (e.target.closest('[data-action="close-detail"]')) {
+      callbacks.onClearSelection();
+      return;
+    }
+    if (e.target.closest('[data-action="clear-area-filter"]')) {
+      toggleAreaTypeFilter('all');
+      return;
+    }
+    const focusBtn = e.target.closest('[data-focus-spot]');
+    if (focusBtn) {
+      callbacks.onSelectSpot(focusBtn.dataset.focusSpot);
+      return;
+    }
+    const jumpBtn = e.target.closest('[data-jump-spot]');
+    if (jumpBtn) {
+      const spot = SPOTS.find(s => s.id === jumpBtn.dataset.jumpSpot);
+      if (spot) {
+        stopPlayback();
+        exitLiveMode();
+        state.dayType = spot.bestTime.dayType;
+        state.dayIndex = spot.bestTime.dayType === 'weekend' ? 5 : 2;
+        state.hour = spot.bestTime.hour;
+        render();
+      }
+    }
+  });
+
+  el.btnOpenMatrix.addEventListener('click', () => {
+    renderMatrix();
+    el.matrixModal.classList.remove('is-hidden');
+  });
+  el.btnCloseMatrix.addEventListener('click', () => el.matrixModal.classList.add('is-hidden'));
+  el.matrixModal.addEventListener('click', (e) => {
+    if (e.target === el.matrixModal) {
+      el.matrixModal.classList.add('is-hidden');
+      return;
+    }
+    const cell = e.target.closest('.matrix-cell');
+    if (cell) {
+      stopPlayback();
+      exitLiveMode();
+      state.dayType = cell.dataset.mDay;
+      state.dayIndex = cell.dataset.mDay === 'weekend' ? 5 : 2;
+      state.hour = parseFloat(cell.dataset.mHour);
+      state.selectedZoneId = cell.dataset.mZone;
+      state.selectedSpotId = null;
+      state.selectedAreaTypeId = null;
+      el.matrixModal.classList.add('is-hidden');
+      render();
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      togglePlayback();
+    } else if (e.key.toLowerCase() === 'l') {
+      if (state.isLive) { exitLiveMode(); render(); }
+      else syncToLiveNow();
+    } else if (e.key.toLowerCase() === 'g') {
+      state.assistantOpen = !state.assistantOpen;
+      renderAssistant();
+    } else if (e.key === '3') {
+      if (state.mapView === 'illustrated' && state.is3D) switchTo2D();
+      else switchTo3D();
+    } else if (e.key === 'ArrowRight') {
+      stopPlayback();
+      exitLiveMode();
+      state.hour = Math.min(23.5, state.hour + 0.5);
+      render();
+    } else if (e.key === 'ArrowLeft') {
+      stopPlayback();
+      exitLiveMode();
+      state.hour = Math.max(6.0, state.hour - 0.5);
+      render();
+    } else if (['a', 'b', 'c', 'd', 'e'].includes(e.key.toLowerCase())) {
+      callbacks.onSelectZone(e.key.toUpperCase());
+    } else if (e.key.toLowerCase() === 'p' && !isEmbeddedPhone) {
+      if (el.phoneOverlay.classList.contains('is-hidden')) openPhoneMode();
+      else closePhoneMode();
+    } else if (e.key === 'Escape') {
+      el.matrixModal.classList.add('is-hidden');
+      if (el.phoneOverlay) el.phoneOverlay.classList.add('is-hidden');
+      callbacks.onClearSelection();
+    }
+  });
+}
+
+// Boot
+initWeekdayStrip();
+initPresets();
+initAssistantControls();
+bindEvents();
+startLiveClockTick();
+render();
