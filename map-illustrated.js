@@ -410,11 +410,25 @@ export class IllustratedMap {
     });
     this.harborsWorld = {
       barcelonetaPeninsula: GEO_BASEMAP.harbors.barcelonetaPeninsula.map(latLngToWorld),
+      portBarcelonaWharf: GEO_BASEMAP.harbors.portBarcelonaWharf.map(latLngToWorld),
       portVellPier: GEO_BASEMAP.harbors.portVellPier.map(latLngToWorld),
       portOlimpicMarina: GEO_BASEMAP.harbors.portOlimpicMarina.map(latLngToWorld),
       portForumMarina: GEO_BASEMAP.harbors.portForumMarina.map(latLngToWorld),
+      ciutadellaLake: GEO_BASEMAP.harbors.ciutadellaLake.map(latLngToWorld),
       espigons: GEO_BASEMAP.harbors.espigons.map(pair => pair.map(latLngToWorld))
     };
+    this.clouds = [
+      { wx: -220, wy: -210, z: 108, r: 42, speed: 0.0045 },
+      { wx: 60, wy: -240, z: 118, r: 52, speed: 0.0036 },
+      { wx: 240, wy: -185, z: 102, r: 36, speed: 0.0052 },
+      { wx: -130, wy: 155, z: 85, r: 34, speed: 0.0040 }
+    ];
+    this.stars = Array.from({ length: 34 }, (_, i) => ({
+      xFrac: ((i * 73 + 19) % 100) / 100,
+      yFrac: ((i * 41 + 7) % 34) / 100,
+      phase: i * 1.1,
+      size: i % 3 === 0 ? 1.7 : 1.1
+    }));
     this.plazasWorld = GEO_BASEMAP.plazas.map(pl => {
       const [wx, wy] = latLngToWorld([pl.lat, pl.lng]);
       return { ...pl, wx, wy };
@@ -732,12 +746,12 @@ export class IllustratedMap {
     const tick = (ts) => {
       const c = this.camera;
       const t = this.targetCamera;
-      const ease = 0.14;
+      const ease = 0.22; // snappier, silky camera response
       let moving = false;
 
       for (const k of ['panX', 'panY', 'zoom', 'pitch', 'bearing']) {
         const diff = t[k] - c[k];
-        if (Math.abs(diff) > 0.0008) {
+        if (Math.abs(diff) > 0.0006) {
           c[k] += diff * ease;
           moving = true;
         } else {
@@ -749,8 +763,8 @@ export class IllustratedMap {
         this.callbacks.onCameraChange({ is3D: c.pitch > degToRad(12), bearing: c.bearing });
       }
 
-      const hasAnim = this.lastState && (this.lastState.showCadence || this.lastState.showClusters || this.lastState.selectedSpotId);
-      if (this.needsRender || moving || hasAnim) {
+      // Smooth 60fps continuous ambient animation (boats, metro trains, clouds, stars, pulses)
+      if (this.lastState) {
         this._render(ts || 0);
         this.needsRender = false;
       }
@@ -1157,18 +1171,20 @@ export class IllustratedMap {
       ctx.fillStyle = '#c97a5b';
       ctx.fillRect(base.sx - 6 * sc, base.sy - h, 3 * sc, h);
       ctx.fillRect(base.sx + 3 * sc, base.sy - h, 3 * sc, h);
-    } else if (lm.type === 'stadium') {
-      // Sculpted oval stadium bowl
-      ctx.fillStyle = isNight ? '#334155' : '#cbd5e1';
+    } else if (lm.type === 'stadium' || lm.type === 'olympic') {
+      // Sculpted oval stadium bowl (Camp Nou or Estadi Olímpic on Montjuïc)
+      const rx = lm.type === 'olympic' ? 9.5 * sc : 12 * sc;
+      const ry = lm.type === 'olympic' ? 5.8 * sc : 7.5 * sc;
+      ctx.fillStyle = lm.type === 'olympic' ? '#d8cab4' : (isNight ? '#334155' : '#cbd5e1');
       ctx.strokeStyle = isNight ? '#38bdf8' : '#64748b';
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.ellipse(base.sx, base.sy - 4 * sc * is3DAmount, 12 * sc, 7.5 * sc, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(base.sx, base.sy - 4 * sc * is3DAmount, rx, ry, -0.3, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#10b981';
       ctx.beginPath();
-      ctx.ellipse(base.sx, base.sy - 4 * sc * is3DAmount, 6.5 * sc, 3.8 * sc, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(base.sx, base.sy - 4 * sc * is3DAmount, rx * 0.55, ry * 0.52, -0.3, 0, Math.PI * 2);
       ctx.fill();
     } else {
       ctx.strokeStyle = lm.color;
@@ -1391,12 +1407,24 @@ export class IllustratedMap {
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    // 1. Soft Editorial Land Gradient
+    // 1. Soft Editorial Land Gradient + Subtle Twinkling Stars at Night
     const bgGrad = ctx.createLinearGradient(0, 0, 0, this.height);
     bgGrad.addColorStop(0, pal.skyTop);
     bgGrad.addColorStop(1, pal.land);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, this.width, this.height);
+
+    if (isNight) {
+      ctx.save();
+      this.stars.forEach(s => {
+        const tw = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(ts * 0.0022 + s.phase));
+        ctx.fillStyle = `rgba(226, 238, 255, ${tw.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(s.xFrac * this.width, s.yFrac * this.height, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
 
     // 2. Mediterranean Sea + Golden Sand Beach Strip + Surf Foam + Sailboats
     const seaPts = this.seaWorld.map(([wx, wy]) => this.project(wx, wy, 0));
@@ -1438,18 +1466,28 @@ export class IllustratedMap {
       ctx.stroke();
     }
     if (!isNight) {
-      this.fabric.boats.forEach(b => {
-        const p = this.project(b.wx, b.wy, 1);
+      this.fabric.boats.forEach((b, idx) => {
+        const driftX = Math.sin(ts * 0.00045 + idx * 1.7) * 14;
+        const bobY = Math.cos(ts * 0.0016 + idx * 2.1) * 1.2;
+        const p = this.project(b.wx + driftX, b.wy, 1);
         const s = b.scale * p.scale * 5.2;
-        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        // Subtle boat wake ripple
+        ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(p.sx, p.sy - s * 1.45);
-        ctx.lineTo(p.sx + s * 0.9, p.sy);
-        ctx.lineTo(p.sx - s * 0.25, p.sy);
+        ctx.moveTo(p.sx - s * 1.4, p.sy + bobY + s * 0.2);
+        ctx.lineTo(p.sx - s * 0.4, p.sy + bobY + s * 0.15);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.beginPath();
+        ctx.moveTo(p.sx, p.sy + bobY - s * 1.45);
+        ctx.lineTo(p.sx + s * 0.9, p.sy + bobY);
+        ctx.lineTo(p.sx - s * 0.25, p.sy + bobY);
         ctx.closePath();
         ctx.fill();
         ctx.fillStyle = 'rgba(42, 92, 114, 0.55)';
-        ctx.fillRect(p.sx - s * 0.55, p.sy, s * 1.5, s * 0.28);
+        ctx.fillRect(p.sx - s * 0.55, p.sy + bobY, s * 1.5, s * 0.28);
       });
     }
     ctx.restore();
@@ -1478,9 +1516,18 @@ export class IllustratedMap {
       ctx.stroke();
     };
     drawPier(this.harborsWorld.barcelonetaPeninsula, pal.sand, pal.coastline);
+    drawPier(this.harborsWorld.portBarcelonaWharf, pal.land, pal.coastline);
     drawPier(this.harborsWorld.portVellPier, pal.land, pal.coastline);
     drawPier(this.harborsWorld.portOlimpicMarina, rgba('#94a3b8', isNight ? 0.45 : 0.65), pal.coastline);
     drawPier(this.harborsWorld.portForumMarina, rgba('#94a3b8', isNight ? 0.45 : 0.65), pal.coastline);
+    // Iconic Parc de la Ciutadella oval boating lake
+    const lakePts = this.harborsWorld.ciutadellaLake.map(([wx, wy]) => this.project(wx, wy, 2.5 * is3DAmount));
+    this._traceSmoothPoly(ctx, lakePts);
+    ctx.fillStyle = pal.seaShallow;
+    ctx.fill();
+    ctx.strokeStyle = pal.coastline;
+    ctx.lineWidth = 1;
+    ctx.stroke();
 
     // Stone coastal breakwaters (espigons) jutting into the Mediterranean
     ctx.strokeStyle = isNight ? 'rgba(148, 163, 184, 0.55)' : 'rgba(130, 122, 108, 0.72)';
@@ -1543,20 +1590,43 @@ export class IllustratedMap {
       ctx.restore();
     });
 
-    // Subtle real Metro L2 (Purple) & L4 (Yellow) spines from La Pau when zoomed or Home selected
-    if (this.camera.zoom >= 1.42 || st.selectedHome) {
-      ctx.save();
-      ctx.globalAlpha = st.selectedHome ? 0.72 : clamp((this.camera.zoom - 1.32) * 1.1, 0, 0.52);
-      this.metroLinesWorld.forEach(ml => {
-        const pts = ml.pts.map(([wx, wy]) => this.project(wx, wy, 3 * is3DAmount));
-        this._traceSmoothLine(ctx, pts);
+    // Subtle real Metro L2 (Purple) & L4 (Yellow) spines + Live Gliding Metro Trains from La Pau!
+    ctx.save();
+    const showFullLines = this.camera.zoom >= 1.32 || st.selectedHome;
+    ctx.globalAlpha = st.selectedHome ? 0.78 : showFullLines ? clamp((this.camera.zoom - 1.2) * 0.9, 0.26, 0.58) : 0.26;
+    this.metroLinesWorld.forEach((ml, mIdx) => {
+      const pts = ml.pts.map(([wx, wy]) => this.project(wx, wy, 3 * is3DAmount));
+      this._traceSmoothLine(ctx, pts);
+      ctx.strokeStyle = ml.color;
+      ctx.lineWidth = showFullLines ? 2.5 : 1.6;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Animated metro train pulse gliding along L2 & L4
+      if (pts.length >= 2) {
+        const cycle = ((ts * (0.00014 + mIdx * 0.00003)) % 2);
+        const u = cycle <= 1 ? cycle : 2 - cycle; // smooth ping-pong
+        const segFloat = u * (pts.length - 1);
+        const segIdx = Math.min(pts.length - 2, Math.floor(segFloat));
+        const segT = segFloat - segIdx;
+        const tx = pts[segIdx].sx + (pts[segIdx + 1].sx - pts[segIdx].sx) * segT;
+        const ty = pts[segIdx].sy + (pts[segIdx + 1].sy - pts[segIdx].sy) * segT;
+
+        ctx.save();
+        ctx.globalAlpha = 0.95;
+        ctx.shadowColor = ml.color;
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(tx, ty, 3.6, 0, Math.PI * 2);
+        ctx.fill();
         ctx.strokeStyle = ml.color;
-        ctx.lineWidth = 2.6;
-        ctx.lineCap = 'round';
+        ctx.lineWidth = 2;
         ctx.stroke();
-      });
-      ctx.restore();
-    }
+        ctx.restore();
+      }
+    });
+    ctx.restore();
 
     // 5. Five Time-Zones Envelopes (Smooth Organic Curves + Soft Glows!)
     const zoneOrder = ['D', 'C', 'B', 'E', 'A'];
@@ -2017,6 +2087,25 @@ export class IllustratedMap {
 
     // 14. Home · La Pau Beacon (always crisp & visible!)
     this._drawHomeBeacon(ctx, pal, is3DAmount, ts);
+
+    // 15. Soft Drifting Daytime Atmospheric Clouds in 3D
+    if (!isNight && is3DAmount > 0.15) {
+      ctx.save();
+      this.clouds.forEach(cl => {
+        const drift = ((cl.wx + ts * cl.speed + 420) % 840) - 420;
+        const p = this.project(drift, cl.wy, cl.z * is3DAmount);
+        const rad = cl.r * p.scale;
+        const grad = ctx.createRadialGradient(p.sx, p.sy, 2, p.sx, p.sy, rad);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+        grad.addColorStop(0.6, 'rgba(255, 255, 255, 0.10)');
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(p.sx, p.sy, rad * 1.4, rad * 0.62, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
 
     ctx.restore();
   }

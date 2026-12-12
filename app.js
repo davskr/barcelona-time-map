@@ -38,6 +38,12 @@ import {
   buildGoogleStreetViewUrl,
   buildAppleMapsDirectionsUrl
 } from './providers.js';
+import {
+  getSavedGeminiKey,
+  saveGeminiKey,
+  hasGeminiKey,
+  askGeminiConcierge
+} from './gemini-chat.js';
 import { IllustratedMap } from './map-illustrated.js';
 import { LiveStreetMap } from './map-leaflet.js';
 
@@ -78,8 +84,10 @@ const state = {
   assistantOpen: !isMobileViewport(),
   guideMode: 'quick',               // 'quick' | 'chat'
   activePlan: null,                 // multi-stop plan drawn on map from Plan Chat
-  chatHistory: [],                  // [{ role: 'bot'|'user', text, plan? }]
+  chatHistory: [],                  // [{ role: 'bot'|'user', text, thoughts?, plan?, poweredBy? }]
   chatPrompts: [],
+  chatThinking: false,
+  showGeminiKeyBar: false,
   assistant: {
     vibe: 'any',
     setting: 'solo',
@@ -164,6 +172,11 @@ const el = {
   chatPrompts: document.getElementById('chat-prompts'),
   chatForm: document.getElementById('chat-form'),
   chatInput: document.getElementById('chat-input'),
+  chatSendBtn: document.getElementById('chat-send-btn'),
+  geminiEngineBadge: document.getElementById('gemini-engine-badge'),
+  btnGeminiKey: document.getElementById('btn-gemini-key'),
+  geminiKeyForm: document.getElementById('gemini-key-form'),
+  geminiKeyInput: document.getElementById('gemini-key-input'),
   matrixModal: document.getElementById('matrix-modal'),
   matrixBody: document.getElementById('matrix-body'),
   matrixSubtitle: document.getElementById('matrix-subtitle'),
@@ -491,24 +504,38 @@ function initChatConversation() {
   state.chatHistory = [
     {
       role: 'bot',
-      text: `Hey! I’m Oriol. It’s ${wd.full} ${state.isLive ? state.liveClockStr : formatHour(state.hour)} — tell me what kind of Barcelona outing you want from La Pau (or tap a prompt below) and I’ll map a multi-stop route live on the map.`
+      text: `Hey! I’m Oriol powered by Gemini Thinking. It’s ${wd.full} ${state.isLive ? state.liveClockStr : formatHour(state.hour)} — ask me for a Barcelona plan from La Pau (or tap a prompt below) and I’ll think through daylight, weather, crowds & metro times to map a 2–3 stop route with Google Maps links.`
     }
   ];
 }
 
-function sendChatMessage(rawText) {
+async function sendChatMessage(rawText) {
   const text = rawText.trim();
-  if (!text) return;
+  if (!text || state.chatThinking) return;
+
   state.chatHistory.push({ role: 'user', text });
-  const res = handlePlanConversation(
-    text,
-    { dayIndex: state.dayIndex, dayType: state.dayType, season: state.season, hour: state.hour },
-    state.activePlan
-  );
+  state.chatThinking = true;
+  renderChatView();
+  if (el.chatMessages) el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+
+  const res = await askGeminiConcierge({
+    userText: text,
+    chatHistory: state.chatHistory.slice(0, -1),
+    context: { dayIndex: state.dayIndex, dayType: state.dayType, season: state.season, hour: state.hour },
+    currentPlan: state.activePlan
+  });
+
+  state.chatThinking = false;
   state.activePlan = res.plan;
   state.chatPrompts = res.followUps;
-  state.chatHistory.push({ role: 'bot', text: res.reply, plan: res.plan });
-  // Focus gently on first stop so user sees the live 1 -> 2 -> 3 route!
+  state.chatHistory.push({
+    role: 'bot',
+    text: res.reply,
+    thoughts: res.thoughts,
+    plan: res.plan,
+    poweredBy: res.poweredBy
+  });
+
   if (res.plan?.stops?.[0] && state.mapView === 'illustrated') {
     illustratedMap.focusPoint(res.plan.stops[0].spot.lat, res.plan.stops[0].spot.lng, state.is3D ? 1.24 : 1.16);
   }
@@ -521,33 +548,66 @@ function sendChatMessage(rawText) {
 function renderChatView() {
   if (!state.chatHistory.length) initChatConversation();
 
-  el.chatMessages.innerHTML = state.chatHistory.map(m => {
+  const connected = hasGeminiKey();
+  if (el.geminiEngineBadge) {
+    el.geminiEngineBadge.textContent = connected ? '✦ Gemini 2.5 Flash · Thinking' : '✦ Instant Planner (Add Gemini Key)';
+    el.geminiEngineBadge.classList.toggle('is-connected', connected);
+  }
+  if (el.btnGeminiKey) {
+    el.btnGeminiKey.textContent = connected ? 'Key Saved ✓' : 'Connect Gemini Key';
+  }
+  if (el.geminiKeyForm) {
+    el.geminiKeyForm.classList.toggle('is-hidden', !state.showGeminiKeyBar);
+  }
+  if (el.chatSendBtn) {
+    el.chatSendBtn.disabled = state.chatThinking;
+  }
+
+  const msgsHtml = state.chatHistory.map(m => {
     if (m.role === 'user') {
       return `<div class="chat-msg chat-msg-user">${m.text}</div>`;
     }
+    const thoughtsHtml = m.thoughts ? `
+      <details class="thinking-details">
+        <summary>✦ ${m.poweredBy === 'gemini' ? 'Gemini Thinking Process' : 'Local Reasoning'} ▾</summary>
+        <div class="thinking-body">${m.thoughts}</div>
+      </details>
+    ` : '';
     const planHtml = m.plan ? `
       <div class="plan-timeline">
         <div class="plan-timeline-head">
           <span>${m.plan.title}</span>
           <div style="display:flex; gap:4px; align-items:center;">
-            <a class="mini-pill-btn" href="${buildGoogleMapsMultiStopUrl(m.plan.stops)}" target="_blank" rel="noopener noreferrer" style="padding:2px 7px; font-size:9px; text-decoration:none; color:#38bdf8; border-color:rgba(56,189,248,0.45);">Google Maps ↗</a>
+            <a class="mini-pill-btn" href="${buildGoogleMapsMultiStopUrl(m.plan.stops)}" target="_blank" rel="noopener noreferrer" style="padding:2px 7px; font-size:9px; text-decoration:none; color:#38bdf8; border-color:rgba(56,189,248,0.45);">Full Route ↗</a>
             <button type="button" class="mini-pill-btn" data-action="clear-plan" style="padding:2px 7px; font-size:9px;">Clear</button>
           </div>
         </div>
         ${m.plan.stops.map(st => `
-          <button type="button" class="plan-stop-btn" data-plan-spot="${st.spot.id}" data-plan-hour="${st.hour}">
+          <div class="plan-stop-btn" data-plan-spot="${st.spot.id}" data-plan-hour="${st.hour}" role="button" tabindex="0">
             <span class="plan-step-num">${st.step}</span>
-            <div>
-              <div class="plan-stop-meta">${st.timeLabel} · ${st.zone.code} · ${st.transit.mins}m ${st.transit.line}</div>
+            <div style="flex:1; min-width:0;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                <span class="plan-stop-meta">${st.timeLabel} · ${st.zone.code} · ${st.transit.mins}m ${st.transit.line}</span>
+                <a class="mini-gmaps-link" href="${buildGoogleMapsDirectionsUrl(st.spot.lat, st.spot.lng, 'transit')}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Maps ↗</a>
+              </div>
               <div class="plan-stop-name">${st.spot.name}</div>
               <div class="plan-stop-note">${st.note}</div>
             </div>
-          </button>
+          </div>
         `).join('')}
       </div>
     ` : '';
-    return `<div class="chat-msg chat-msg-bot"><p>${m.text}</p>${planHtml}</div>`;
+    return `<div class="chat-msg chat-msg-bot">${thoughtsHtml}<p>${m.text}</p>${planHtml}</div>`;
   }).join('');
+
+  const thinkingHtml = state.chatThinking ? `
+    <div class="thinking-bubble">
+      <span class="sparkle-spin">✦</span>
+      <span>${connected ? 'Gemini 2.5 is thinking about Barcelona right now…' : 'Thinking through daylight, weather & La Pau metro…'}</span>
+    </div>
+  ` : '';
+
+  el.chatMessages.innerHTML = msgsHtml + thinkingHtml;
 
   el.chatPrompts.innerHTML = state.chatPrompts.map(p => `
     <button type="button" class="chat-prompt-chip" data-chat-prompt="${p.replace(/"/g, '&quot;')}">${p}</button>
@@ -616,8 +676,9 @@ function renderAssistant() {
   }
 
   el.assistantRecs.innerHTML = result.recommendations.map((rec, i) => `
-    <button
-      type="button"
+    <div
+      role="button"
+      tabindex="0"
       class="rec-card ${i === 0 ? 'is-top-pick' : ''}"
       style="--rec-color: ${rec.area.color}"
       data-rec-spot="${rec.spot.id}"
@@ -627,11 +688,14 @@ function renderAssistant() {
           <span class="rec-rank" style="background: ${rec.area.color}">${i === 0 ? 'Top Pick' : `#${i + 1}`}</span>
           <span class="rec-tag">${rec.zone.code} · ${rec.area.label}</span>
         </div>
-        <span class="rec-match">${rec.matchPct}% match</span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span class="rec-match">${rec.matchPct}%</span>
+          <a class="mini-gmaps-link" href="${buildGoogleMapsDirectionsUrl(rec.spot.lat, rec.spot.lng, 'transit')}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Maps ↗</a>
+        </div>
       </div>
       <div class="rec-name">${rec.spot.name}</div>
       <div class="rec-why">${rec.whyNow}</div>
-    </button>
+    </div>
   `).join('');
 }
 
@@ -777,30 +841,45 @@ function renderAreasList(areaEvaluations) {
   const allActive = state.activeAreaTypes.size === AREA_TYPES.length;
   el.areasList.innerHTML = AREA_TYPES.map(area => {
     const ev = areaEvaluations[area.id];
-    const count = SPOTS.filter(s => s.areaType === area.id).length;
+    const matching = SPOTS
+      .filter(s => s.areaType === area.id)
+      .map(s => ({ spot: s, transit: getTransitFromLaPau(s.id), zoneEv: evaluateZone(s.zone, state.dayType, state.season, state.hour) }))
+      .sort((a, b) => (b.zoneEv.score - b.transit.mins * 0.4) - (a.zoneEv.score - a.transit.mins * 0.4));
+    const top3 = matching.slice(0, 3);
     const isSelected = !allActive && state.activeAreaTypes.has(area.id);
     return `
-      <button
-        type="button"
-        class="zone-card ${isSelected ? 'is-selected' : ''} ${ev.status === 'off-map' ? 'is-off-map' : ''}"
-        style="--zone-color: ${area.color}"
-        data-area-card="${area.id}"
-      >
-        <div class="zone-card-top">
-          <div class="zone-id-group">
-            <span class="zone-letter-badge" style="background: ${area.color}; border-radius: 50%;">${area.label[0]}</span>
-            <div>
-              <div class="zone-card-name">${area.fullLabel}</div>
-              <div class="zone-card-sub">${count} curated spots on map</div>
+      <div class="area-card-wrap ${isSelected ? 'is-selected' : ''}" style="--zone-color: ${area.color}">
+        <button
+          type="button"
+          class="zone-card ${ev.status === 'off-map' ? 'is-off-map' : ''}"
+          data-area-card="${area.id}"
+        >
+          <div class="zone-card-top">
+            <div class="zone-id-group">
+              <span class="zone-letter-badge" style="background: ${area.color}; border-radius: 50%;">${area.label[0]}</span>
+              <div>
+                <div class="zone-card-name">${area.fullLabel}</div>
+                <div class="zone-card-sub">${matching.length} curated spots · Top 3 right now</div>
+              </div>
             </div>
+            <span class="status-pill status-${ev.status}">${ev.label}</span>
           </div>
-          <span class="status-pill status-${ev.status}">${ev.label}</span>
+          <div class="zone-meter">
+            <div class="zone-meter-fill" style="width: ${ev.score}%; background: ${area.color}"></div>
+          </div>
+          <p class="zone-reason">${ev.note}</p>
+        </button>
+        <div class="area-spots-inline">
+          ${top3.map(({ spot, transit }) => `
+            <div class="mini-spot-chip">
+              <button type="button" class="mini-spot-focus" data-area-spot="${spot.id}">
+                ${spot.name} <span style="color:var(--text-muted); font-weight:500;">· ${transit.mins}m ${transit.line}</span>
+              </button>
+              <a class="mini-gmaps-link" href="${buildGoogleMapsPlaceUrl(spot.name, spot.lat, spot.lng)}" target="_blank" rel="noopener noreferrer">Maps ↗</a>
+            </div>
+          `).join('')}
         </div>
-        <div class="zone-meter">
-          <div class="zone-meter-fill" style="width: ${ev.score}%; background: ${area.color}"></div>
-        </div>
-        <p class="zone-reason">${ev.note}</p>
-      </button>
+      </div>
     `;
   }).join('');
 }
@@ -1481,10 +1560,34 @@ function bindEvents() {
   });
 
   el.areasList.addEventListener('click', (e) => {
+    const spotFocus = e.target.closest('[data-area-spot]');
+    if (spotFocus) {
+      callbacks.onSelectSpot(spotFocus.dataset.areaSpot);
+      return;
+    }
     const card = e.target.closest('[data-area-card]');
     if (!card) return;
     toggleAreaTypeFilter(card.dataset.areaCard, false);
   });
+
+  // Gemini API Key inline setup (stored strictly in localStorage)
+  if (el.btnGeminiKey) {
+    el.btnGeminiKey.addEventListener('click', () => {
+      state.showGeminiKeyBar = !state.showGeminiKeyBar;
+      if (state.showGeminiKeyBar && el.geminiKeyInput) {
+        el.geminiKeyInput.value = getSavedGeminiKey();
+      }
+      renderChatView();
+    });
+  }
+  if (el.geminiKeyForm) {
+    el.geminiKeyForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      saveGeminiKey(el.geminiKeyInput.value);
+      state.showGeminiKeyBar = false;
+      renderChatView();
+    });
+  }
 
   el.selectionDetail.addEventListener('click', (e) => {
     if (e.target.closest('[data-action="close-detail"]')) {

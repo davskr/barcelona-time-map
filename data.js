@@ -508,6 +508,17 @@ export const LANDMARKS_3D = [
     baseZ: 6,
     height: 14,
     color: '#94a3b8'
+  },
+  {
+    id: 'lm-estadi-olimpic',
+    name: 'Estadi Olímpic',
+    type: 'olympic',
+    areaType: 'culture',
+    lat: 41.3647,
+    lng: 2.1556,
+    baseZ: 42,
+    height: 12,
+    color: '#d6c7b2'
   }
 ];
 
@@ -1686,6 +1697,55 @@ export const GEO_BASEMAP = {
       ]
     },
     {
+      name: 'Passeig de Lluís Companys',
+      major: false,
+      points: [
+        [41.3911, 2.1806], [41.3885, 2.1846]
+      ]
+    },
+    {
+      name: 'Carrer d’Aragó',
+      major: false,
+      points: [
+        [41.3792, 2.1475], [41.3910, 2.1635], [41.4048, 2.1825], [41.4115, 2.1920]
+      ]
+    },
+    {
+      name: 'Carrer de València',
+      major: false,
+      points: [
+        [41.3812, 2.1472], [41.3932, 2.1630], [41.4068, 2.1820]
+      ]
+    },
+    {
+      name: 'Carrer de Mallorca',
+      major: false,
+      points: [
+        [41.3832, 2.1468], [41.3952, 2.1628], [41.4036, 2.1744], [41.4088, 2.1815]
+      ]
+    },
+    {
+      name: 'Carrer de Balmes',
+      major: false,
+      points: [
+        [41.3858, 2.1640], [41.3948, 2.1545], [41.4035, 2.1455]
+      ]
+    },
+    {
+      name: 'Carrer de Muntaner',
+      major: false,
+      points: [
+        [41.3842, 2.1605], [41.3932, 2.1510], [41.4018, 2.1420]
+      ]
+    },
+    {
+      name: 'Carrer de Marina',
+      major: false,
+      points: [
+        [41.3880, 2.1965], [41.3965, 2.1845], [41.4036, 2.1744], [41.4105, 2.1655]
+      ]
+    },
+    {
       name: 'Avinguda del Paral·lel',
       major: false,
       points: [
@@ -1693,10 +1753,13 @@ export const GEO_BASEMAP = {
       ]
     }
   ],
-  // Accurate Barcelona Harbors, Marinas & Stone Breakwaters (Espigons)
+  // Accurate Barcelona Harbors, Marinas, Ciutadella Lake & Stone Breakwaters (Espigons)
   harbors: {
     barcelonetaPeninsula: [
       [41.3785, 2.1855], [41.3752, 2.1912], [41.3684, 2.1902], [41.3672, 2.1872], [41.3750, 2.1835]
+    ],
+    portBarcelonaWharf: [
+      [41.3695, 2.1775], [41.3620, 2.1825], [41.3515, 2.1745], [41.3555, 2.1695]
     ],
     portVellPier: [
       [41.3772, 2.1782], [41.3742, 2.1818], [41.3765, 2.1842], [41.3792, 2.1806]
@@ -1706,6 +1769,9 @@ export const GEO_BASEMAP = {
     ],
     portForumMarina: [
       [41.4092, 2.2248], [41.4074, 2.2298], [41.4126, 2.2328], [41.4142, 2.2275]
+    ],
+    ciutadellaLake: [
+      [41.3878, 2.1862], [41.3890, 2.1865], [41.3892, 2.1880], [41.3880, 2.1882]
     ],
     espigons: [
       [[41.3910, 2.2045], [41.3888, 2.2078]],

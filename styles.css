@@ -4,9 +4,12 @@
    ============================================================ */
 
 :root {
-  --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Google Sans', 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: 'Google Sans', 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Google Sans', 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+  --gemini-grad: linear-gradient(135deg, #4285f4 0%, #9b72cb 52%, #d96570 100%);
 
   --sidebar-w: 396px;
   --radius-lg: 18px;
@@ -798,7 +801,7 @@ html, body {
   height: 32px;
   border-radius: 50%;
   border: none;
-  background: #0d9488;
+  background: var(--gemini-grad);
   color: #ffffff;
   font-size: 14px;
   font-weight: 800;
@@ -806,6 +809,193 @@ html, body {
   flex-shrink: 0;
   display: grid;
   place-items: center;
+  transition: transform 0.16s var(--ease-snappy), opacity 0.16s ease;
+}
+
+.chat-send-btn:hover {
+  transform: scale(1.07);
+}
+
+.chat-send-btn:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+/* Gemini Bar, Thinking Accordion & Shimmer */
+.gemini-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 11px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+}
+
+.gemini-badge {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
+}
+
+.gemini-badge.is-connected {
+  background: var(--gemini-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.gemini-key-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+}
+
+.gemini-key-form.is-hidden {
+  display: none;
+}
+
+.thinking-details {
+  margin-bottom: 7px;
+  border-radius: 9px;
+  background: rgba(155, 114, 203, 0.1);
+  border: 1px solid rgba(155, 114, 203, 0.25);
+  padding: 5px 8px;
+}
+
+.thinking-details summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #a78bfa;
+  list-style: none;
+}
+
+.thinking-body {
+  margin-top: 5px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  white-space: pre-line;
+}
+
+.thinking-bubble {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: linear-gradient(90deg, rgba(66, 133, 244, 0.14), rgba(155, 114, 203, 0.2), rgba(217, 101, 112, 0.14));
+  background-size: 220% 100%;
+  animation: geminiShimmer 1.4s ease infinite;
+  border: 1px solid rgba(155, 114, 203, 0.32);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+@keyframes geminiShimmer {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.sparkle-spin {
+  display: inline-block;
+  background: var(--gemini-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-size: 15px;
+  animation: spinPulse 1.6s linear infinite;
+}
+
+@keyframes spinPulse {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) scale(1.2); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+/* Inline 2-3 Locations Per Area Type + Direct Google Maps Chips */
+.area-card-wrap {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  transition: border-color 0.18s var(--ease-snappy), transform 0.18s var(--ease-snappy);
+}
+
+.area-card-wrap.is-selected {
+  border-color: var(--zone-color);
+  box-shadow: 0 0 0 1px var(--zone-color);
+}
+
+.area-card-wrap .zone-card {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.area-spots-inline {
+  padding: 0 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mini-spot-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  font-size: 11px;
+}
+
+.mini-spot-focus {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-spot-focus:hover {
+  color: #38bdf8;
+}
+
+.mini-gmaps-link {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #38bdf8;
+  text-decoration: none;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.12);
+  transition: background 0.14s ease;
+}
+
+.mini-gmaps-link:hover {
+  background: rgba(56, 189, 248, 0.24);
 }
 
 .sidebar-tab {
@@ -865,11 +1055,11 @@ html, body {
 }
 
 .brand-title-row h1 {
-  font-family: var(--font-serif);
-  font-size: 26px;
-  font-weight: 400;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
   line-height: 1;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.025em;
 }
 
 .brand-divider {
@@ -1596,12 +1786,13 @@ html.is-embedded-phone .inspector-panel {
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #0d9488, #f59e0b);
+  background: var(--gemini-grad);
   color: #ffffff;
-  font-size: 15px;
+  font-size: 16px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(155, 114, 203, 0.4);
 }
 
 .assistant-title-row {
@@ -2128,10 +2319,11 @@ html.is-embedded-phone .inspector-panel {
 }
 
 .brief-card h2 {
-  font-family: var(--font-serif);
-  font-size: 22px;
-  font-weight: 400;
-  line-height: 1.2;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
   margin-bottom: 6px;
   color: var(--text-primary);
 }

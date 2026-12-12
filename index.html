@@ -13,7 +13,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
@@ -197,8 +197,16 @@
           </div>
         </div>
 
-        <!-- Mode 2: Conversational Plans Mode -->
+        <!-- Mode 2: Conversational Plans Mode (Gemini 2.5 Flash Thinking) -->
         <div id="assistant-chat-view" class="assistant-chat-view is-hidden">
+          <div class="gemini-bar">
+            <span id="gemini-engine-badge" class="gemini-badge">✦ Local Planner</span>
+            <button id="btn-gemini-key" class="mini-pill-btn" type="button">Connect Gemini Key</button>
+          </div>
+          <form id="gemini-key-form" class="gemini-key-form is-hidden">
+            <input id="gemini-key-input" type="password" class="chat-input" placeholder="Paste Gemini API key (saved in browser only)" autocomplete="off" />
+            <button class="copy-btn" type="submit">Save</button>
+          </form>
           <div id="chat-messages" class="chat-messages"></div>
           <div id="chat-prompts" class="chat-prompts"></div>
           <form id="chat-form" class="chat-form">
@@ -206,10 +214,10 @@
               id="chat-input"
               class="chat-input"
               type="text"
-              placeholder="Ask Oriol: e.g. 'quiet evening tapas from La Pau'"
+              placeholder="Ask Gemini: e.g. '3-stop quiet evening from La Pau'"
               autocomplete="off"
             />
-            <button class="chat-send-btn" type="submit" aria-label="Send">↑</button>
+            <button id="chat-send-btn" class="chat-send-btn" type="submit" aria-label="Send">↑</button>
           </form>
         </div>
       </section>
