@@ -35,6 +35,7 @@
               <h1>Barcelona</h1>
               <span class="brand-divider">·</span>
               <span class="brand-sub">Five-Zone Time Map</span>
+              <button id="btn-weather-pill" class="weather-live-pill is-hidden" type="button" title="Live Open-Meteo Barcelona weather — click for live public feeds"></button>
             </div>
             <p class="brand-caption" id="map-orientation-caption">Illustrative 2D · Mar (Bottom) ↔ Muntanya (Top)</p>
           </div>
@@ -70,6 +71,14 @@
 
         <!-- Area Types Interactive Filter Bar -->
         <div id="area-type-bar" class="area-type-bar" role="group" aria-label="Filter by area type"></div>
+
+        <!-- Live Street Map Provider Switcher (shown in Streets mode) -->
+        <div id="street-provider-bar" class="area-type-bar street-provider-bar is-hidden" role="group" aria-label="Live map tile provider">
+          <button type="button" class="area-pill is-active" data-tile-provider="osm">OSM Streets</button>
+          <button type="button" class="area-pill" data-tile-provider="satellite">Esri Satellite</button>
+          <button type="button" class="area-pill" data-tile-provider="topo">OpenTopo</button>
+          <a id="btn-open-gmaps-view" class="area-pill gmaps-ext-pill" href="https://www.google.com/maps/@41.3945,2.1635,13z" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
+        </div>
       </header>
 
       <!-- Left Zoom, Orbit (3D) & Reset Controls -->

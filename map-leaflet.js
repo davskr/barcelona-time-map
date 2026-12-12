@@ -10,6 +10,7 @@ export class LiveStreetMap {
     this.map = null;
     this.tileLayer = null;
     this.currentTheme = null;
+    this.provider = 'osm'; // 'osm' | 'satellite' | 'topo'
     this.zoneLayers = new Map();
     this.districtLayers = new Map();
     this.spotMarkers = new Map();
@@ -128,22 +129,56 @@ export class LiveStreetMap {
     return true;
   }
 
+  setProvider(providerId) {
+    if (this.provider === providerId) return;
+    this.provider = providerId;
+    if (this.ready) {
+      this._rebuildTileLayer();
+    }
+  }
+
+  getCenterZoom() {
+    if (!this.map) return { lat: BCN_CENTER[0], lng: BCN_CENTER[1], zoom: 13 };
+    const c = this.map.getCenter();
+    return { lat: c.lat, lng: c.lng, zoom: this.map.getZoom() };
+  }
+
+  _rebuildTileLayer() {
+    const L = window.L;
+    if (this.tileLayer) {
+      this.map.removeLayer(this.tileLayer);
+    }
+    let url = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    let attribution = '&copy; OpenStreetMap contributors';
+    let maxZoom = 19;
+
+    if (this.provider === 'satellite') {
+      url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+      attribution = '&copy; Esri World Imagery';
+      maxZoom = 18;
+    } else if (this.provider === 'topo') {
+      url = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
+      attribution = '&copy; OpenStreetMap &copy; OpenTopoMap';
+      maxZoom = 17;
+    }
+
+    this.tileLayer = L.tileLayer(url, { attribution, maxZoom }).addTo(this.map);
+    this.tileLayer.bringToBack();
+    const isDark = this.currentTheme === 'dark';
+    this.container.classList.toggle('leaflet-night-tiles', isDark && this.provider === 'osm');
+  }
+
   _syncTileTheme(isDark) {
     if (!this.ready) return;
     const desired = isDark ? 'dark' : 'light';
+    if (!this.tileLayer) {
+      this.currentTheme = desired;
+      this._rebuildTileLayer();
+      return;
+    }
     if (this.currentTheme === desired) return;
     this.currentTheme = desired;
-
-    const L = window.L;
-    if (!this.tileLayer) {
-      const url = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-      this.tileLayer = L.tileLayer(url, {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19
-      }).addTo(this.map);
-      this.tileLayer.bringToBack();
-    }
-    this.container.classList.toggle('leaflet-night-tiles', isDark);
+    this.container.classList.toggle('leaflet-night-tiles', isDark && this.provider === 'osm');
   }
 
   invalidate() {

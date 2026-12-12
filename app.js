@@ -26,6 +26,18 @@ import {
   getInitialChatPrompts,
   handlePlanConversation
 } from './concierge.js';
+import {
+  liveProviders,
+  fetchAllLiveProviders,
+  getNearbyBicingSummary,
+  fetchSpotWikiSummary,
+  fetchNearbyOsmPlaces,
+  buildGoogleMapsPlaceUrl,
+  buildGoogleMapsDirectionsUrl,
+  buildGoogleMapsMultiStopUrl,
+  buildGoogleStreetViewUrl,
+  buildAppleMapsDirectionsUrl
+} from './providers.js';
 import { IllustratedMap } from './map-illustrated.js';
 import { LiveStreetMap } from './map-leaflet.js';
 
@@ -52,6 +64,9 @@ const state = {
   selectedHome: false,
   activeAreaTypes: new Set(AREA_TYPES.map(a => a.id)),
   showClusters: true,
+  streetProvider: 'osm',            // 'osm' | 'satellite' | 'topo'
+  spotWiki: {},                     // spotId -> wiki summary
+  spotNearby: {},                   // spotId -> { loading, places }
   filterPrimeOnly: false,
   showCadence: false,
   isPlaying: false,
@@ -93,6 +108,9 @@ const el = {
   btnOrbitRight: document.getElementById('btn-orbit-right'),
   btnToggleClusters: document.getElementById('btn-toggle-clusters'),
   btnToggleCadence: document.getElementById('btn-toggle-cadence'),
+  btnWeatherPill: document.getElementById('btn-weather-pill'),
+  streetProviderBar: document.getElementById('street-provider-bar'),
+  btnOpenGmapsView: document.getElementById('btn-open-gmaps-view'),
   btnTogglePrime: document.getElementById('btn-toggle-prime'),
   btnOpenMatrix: document.getElementById('btn-open-matrix'),
   btnPhoneMode: document.getElementById('btn-phone-mode'),
@@ -206,6 +224,14 @@ const callbacks = {
     if (isMobileViewport()) {
       state.mobileSheet = null;
       state.assistantOpen = false;
+    }
+    // Kick off live Wikipedia public summary lookup
+    if (!(spotId in state.spotWiki)) {
+      state.spotWiki[spotId] = 'loading';
+      fetchSpotWikiSummary(spotId, spot.name).then(summary => {
+        state.spotWiki[spotId] = summary;
+        if (state.selectedSpotId === spotId) render();
+      });
     }
     render();
   },
@@ -351,8 +377,48 @@ function renderInsightsPanel() {
     season: state.season,
     hour: state.hour
   });
+  const w = liveProviders.weather;
+  const mar = liveProviders.marine;
+  const air = liveProviders.airQuality;
+  const homeBicing = getNearbyBicingSummary(HOME_LOCATION.lat, HOME_LOCATION.lng, 550);
 
-  el.insightsPanel.innerHTML = `
+  const liveFeedsHtml = `
+    <div class="insight-card">
+      <div class="insight-title">
+        <span>Live Public Data Feeds</span>
+        <span class="status-pill status-prime">${w ? 'Connected' : 'Syncing…'}</span>
+      </div>
+      <div class="live-feeds-grid">
+        <div class="feed-tile">
+          <span class="feed-src">Open-Meteo Weather</span>
+          <span class="feed-big">${w ? `${w.icon} ${w.temp}°C` : '—'}</span>
+          <span class="feed-sub">${w ? `${w.condition} · Wind ${w.windKmh} km/h` : 'Loading live sky…'}</span>
+        </div>
+        <div class="feed-tile">
+          <span class="feed-src">Mediterranean Marine</span>
+          <span class="feed-big">${mar && mar.seaTemp ? `🌊 ${mar.seaTemp}°C` : '—'}</span>
+          <span class="feed-sub">${mar && mar.waveM ? `Waves ${mar.waveM}m off coast` : 'Loading sea data…'}</span>
+        </div>
+        <div class="feed-tile">
+          <span class="feed-src">Air Quality & UV</span>
+          <span class="feed-big">${air && air.aqi != null ? `${air.aqiLabel} (${air.aqi})` : '—'}</span>
+          <span class="feed-sub">${air ? `PM2.5 ${air.pm25 ?? '—'} · UV ${air.uv ?? '—'}` : 'Loading EAQI…'}</span>
+        </div>
+        <div class="feed-tile">
+          <span class="feed-src">CityBikes · Bicing La Pau</span>
+          <span class="feed-big">${homeBicing ? `🚲 ${homeBicing.totalBikes} bikes` : liveProviders.status.bicing === 'loading' ? '…' : '—'}</span>
+          <span class="feed-sub">${homeBicing ? `${homeBicing.totalEbikes} e-bikes · ${homeBicing.totalSlots} docks (${homeBicing.closest.dist}m)` : 'Live dock count'}</span>
+        </div>
+      </div>
+      ${w && w.sunset ? `
+        <div style="margin-top:8px; font-family:var(--font-mono); font-size:10px; color:var(--text-muted);">
+          Today’s real sun: Sunrise ${w.sunrise?.label || '—'} · Sunset ${w.sunset?.label || '—'} · Rain chance ${w.rainChance}%
+        </div>
+      ` : ''}
+    </div>
+  `;
+
+  el.insightsPanel.innerHTML = liveFeedsHtml + `
     <div class="insight-card">
       <div class="insight-title">
         <span>Daylight & Access Clocks</span>
@@ -463,7 +529,10 @@ function renderChatView() {
       <div class="plan-timeline">
         <div class="plan-timeline-head">
           <span>${m.plan.title}</span>
-          <button type="button" class="mini-pill-btn" data-action="clear-plan" style="padding:2px 7px; font-size:9px;">Clear Route</button>
+          <div style="display:flex; gap:4px; align-items:center;">
+            <a class="mini-pill-btn" href="${buildGoogleMapsMultiStopUrl(m.plan.stops)}" target="_blank" rel="noopener noreferrer" style="padding:2px 7px; font-size:9px; text-decoration:none; color:#38bdf8; border-color:rgba(56,189,248,0.45);">Google Maps ↗</a>
+            <button type="button" class="mini-pill-btn" data-action="clear-plan" style="padding:2px 7px; font-size:9px;">Clear</button>
+          </div>
         </div>
         ${m.plan.stops.map(st => `
           <button type="button" class="plan-stop-btn" data-plan-spot="${st.spot.id}" data-plan-hour="${st.hour}">
@@ -538,6 +607,9 @@ function renderAssistant() {
 
   if (result.caveat) {
     el.assistantCaveat.textContent = result.caveat;
+    el.assistantCaveat.classList.remove('is-hidden');
+  } else if (liveProviders.weather?.isRaining) {
+    el.assistantCaveat.textContent = `Live Weather (${liveProviders.weather.icon} ${liveProviders.weather.condition}, ${liveProviders.weather.temp}°C): consider covered markets, museums, or cozy village cafés.`;
     el.assistantCaveat.classList.remove('is-hidden');
   } else {
     el.assistantCaveat.classList.add('is-hidden');
@@ -739,6 +811,7 @@ function renderSelectionDetail(evaluations, areaEvaluations) {
       .map(s => ({ spot: s, transit: getTransitFromLaPau(s.id) }))
       .sort((a, b) => a.transit.mins - b.transit.mins)
       .slice(0, 5);
+    const homeBicing = getNearbyBicingSummary(HOME_LOCATION.lat, HOME_LOCATION.lng, 550);
     el.selectionDetail.classList.remove('is-hidden');
     el.selectionDetail.innerHTML = `
       <div class="detail-card" style="border-color: #f43f5e">
@@ -752,6 +825,16 @@ function renderSelectionDetail(evaluations, areaEvaluations) {
           <button class="close-small" data-action="close-detail" type="button" aria-label="Close">✕</button>
         </div>
         <p class="detail-body">${HOME_LOCATION.note}</p>
+        ${homeBicing ? `
+          <div class="meta-box" style="margin-bottom: 10px;">
+            <span class="meta-label">Live Bicing Around La Pau (${homeBicing.stationCount} stations)</span>
+            <span class="meta-value">🚲 ${homeBicing.totalBikes} bikes (${homeBicing.totalEbikes} e-bikes) · ${homeBicing.totalSlots} free docks</span>
+          </div>
+        ` : ''}
+        <div class="ext-actions-row" style="margin-bottom:10px;">
+          <a class="ext-link-btn ext-link-primary" href="${buildGoogleMapsPlaceUrl('Metro La Pau', HOME_LOCATION.lat, HOME_LOCATION.lng)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
+          <a class="ext-link-btn" href="${buildGoogleStreetViewUrl(HOME_LOCATION.lat, HOME_LOCATION.lng)}" target="_blank" rel="noopener noreferrer">Street View ↗</a>
+        </div>
         <div class="meta-label" style="margin-bottom: 6px;">Fastest Direct Spots From La Pau</div>
         <div class="spot-list-mini">
           ${nearest.map(({ spot, transit }) => `
@@ -775,6 +858,41 @@ function renderSelectionDetail(evaluations, areaEvaluations) {
     const areaMeta = AREA_TYPES.find(a => a.id === spot.areaType);
     const transit = getTransitFromLaPau(spot.id);
     const ev = evaluations[spot.zone];
+    const bicing = getNearbyBicingSummary(spot.lat, spot.lng, 500);
+    const wiki = state.spotWiki[spot.id];
+    const nearby = state.spotNearby[spot.id];
+
+    const wikiHtml = wiki && wiki !== 'loading' && wiki.extract ? `
+      <div class="wiki-box">
+        ${wiki.thumbnail ? `<img class="wiki-thumb" src="${wiki.thumbnail}" alt="${wiki.title}" loading="lazy" />` : ''}
+        <div>
+          <div class="wiki-extract">${wiki.extract}</div>
+          <a class="wiki-link" href="${wiki.pageUrl}" target="_blank" rel="noopener noreferrer">Wikipedia ↗</a>
+        </div>
+      </div>
+    ` : '';
+
+    let nearbyHtml = `
+      <div class="osm-nearby-box">
+        <button type="button" class="ext-link-btn" style="width:100%; justify-content:center;" data-load-osm="${spot.id}">
+          ${nearby?.loading ? 'Loading live OpenStreetMap places…' : '🔎 Load Live Nearby Cafés, Bars & Sights (OSM)'}
+        </button>
+      </div>
+    `;
+    if (nearby && !nearby.loading && Array.isArray(nearby.places)) {
+      nearbyHtml = `
+        <div class="osm-nearby-box">
+          <div class="meta-label">Live Nearby Places · OpenStreetMap (${nearby.places.length})</div>
+          ${nearby.places.length ? nearby.places.map(pl => `
+            <a class="osm-place-row" href="${buildGoogleMapsPlaceUrl(pl.name, pl.lat, pl.lng)}" target="_blank" rel="noopener noreferrer">
+              <span><strong>${pl.name}</strong> <span style="color:var(--text-muted); font-size:10px;">${pl.cuisine || pl.kind}</span></span>
+              <span style="font-family:var(--font-mono); font-size:10px; color:#38bdf8;">${pl.dist}m ↗</span>
+            </a>
+          `).join('') : '<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">No tagged POIs returned nearby.</div>'}
+        </div>
+      `;
+    }
+
     el.selectionDetail.classList.remove('is-hidden');
     el.selectionDetail.innerHTML = `
       <div class="detail-card" style="border-color: ${areaMeta.color}">
@@ -803,10 +921,18 @@ function renderSelectionDetail(evaluations, areaEvaluations) {
             <span class="meta-value">${ev.statusLabel}</span>
           </div>
           <div class="meta-box">
-            <span class="meta-label">Best Window</span>
-            <span class="meta-value">${spot.bestLabel}</span>
+            <span class="meta-label">${bicing ? 'Live Bicing (500m)' : 'Best Window'}</span>
+            <span class="meta-value">${bicing ? `🚲 ${bicing.totalBikes} bikes · ${bicing.totalSlots} docks` : spot.bestLabel}</span>
           </div>
         </div>
+        <div class="ext-actions-row">
+          <a class="ext-link-btn ext-link-primary" href="${buildGoogleMapsDirectionsUrl(spot.lat, spot.lng, 'transit')}" target="_blank" rel="noopener noreferrer">Google Maps Transit ↗</a>
+          <a class="ext-link-btn" href="${buildAppleMapsDirectionsUrl(spot.lat, spot.lng)}" target="_blank" rel="noopener noreferrer">Apple Maps ↗</a>
+          <a class="ext-link-btn" href="${buildGoogleMapsPlaceUrl(spot.name, spot.lat, spot.lng)}" target="_blank" rel="noopener noreferrer">Reviews ↗</a>
+          <a class="ext-link-btn" href="${buildGoogleStreetViewUrl(spot.lat, spot.lng)}" target="_blank" rel="noopener noreferrer">Street View ↗</a>
+        </div>
+        ${wikiHtml}
+        ${nearbyHtml}
         <button class="jump-btn" data-jump-spot="${spot.id}" type="button">
           Jump Clock to Optimal Window (${spot.bestTime.dayType === 'weekend' ? 'Weekend' : 'Workweek'} · ${formatHour(spot.bestTime.hour)})
         </button>
@@ -1000,9 +1126,27 @@ function render() {
   el.mobBtnGuide.classList.toggle('is-active', state.mobileSheet === 'guide');
   el.mobBtnZones.classList.toggle('is-active', state.mobileSheet === 'zones');
 
-  // Map layer visibility
+  // Map layer visibility & Streets provider switcher
   el.illustratedContainer.classList.toggle('is-active', state.mapView === 'illustrated');
   el.leafletContainer.classList.toggle('is-active', state.mapView === 'street');
+  if (el.streetProviderBar) {
+    el.streetProviderBar.classList.toggle('is-hidden', state.mapView !== 'street');
+    el.streetProviderBar.querySelectorAll('[data-tile-provider]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.tileProvider === state.streetProvider);
+    });
+    if (state.mapView === 'street' && el.btnOpenGmapsView) {
+      const cz = streetMap.getCenterZoom();
+      el.btnOpenGmapsView.href = `https://www.google.com/maps/@${cz.lat.toFixed(5)},${cz.lng.toFixed(5)},${cz.zoom}z`;
+    }
+  }
+
+  // Live weather pill in header
+  if (el.btnWeatherPill && liveProviders.weather) {
+    const w = liveProviders.weather;
+    const seaStr = liveProviders.marine?.seaTemp ? ` · 🌊 ${liveProviders.marine.seaTemp}°` : '';
+    el.btnWeatherPill.textContent = `${w.icon} ${w.temp}°C${seaStr}`;
+    el.btnWeatherPill.classList.remove('is-hidden');
+  }
 
   // Area filter strip
   renderAreaTypeBar();
@@ -1170,6 +1314,26 @@ function bindEvents() {
 
   el.btnToggleClusters.addEventListener('click', () => { state.showClusters = !state.showClusters; render(); });
 
+  // Live weather pill opens Insights live feeds
+  if (el.btnWeatherPill) {
+    el.btnWeatherPill.addEventListener('click', () => {
+      state.sidebarTab = 'insights';
+      if (isMobileViewport()) state.mobileSheet = 'zones';
+      render();
+    });
+  }
+
+  // Live Streets tile provider switcher (OSM / Esri Satellite / OpenTopo)
+  if (el.streetProviderBar) {
+    el.streetProviderBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tile-provider]');
+      if (!btn) return;
+      state.streetProvider = btn.dataset.tileProvider;
+      streetMap.setProvider(state.streetProvider);
+      render();
+    });
+  }
+
   // iPhone Screen Mode (Phone Mode)
   const openPhoneMode = () => {
     if (isEmbeddedPhone) return;
@@ -1336,6 +1500,20 @@ function bindEvents() {
       callbacks.onSelectSpot(focusBtn.dataset.focusSpot);
       return;
     }
+    const osmBtn = e.target.closest('[data-load-osm]');
+    if (osmBtn) {
+      const spotId = osmBtn.dataset.loadOsm;
+      const spot = SPOTS.find(s => s.id === spotId);
+      if (spot && !state.spotNearby[spotId]?.loading) {
+        state.spotNearby[spotId] = { loading: true, places: null };
+        render();
+        fetchNearbyOsmPlaces(spotId, spot.lat, spot.lng).then(places => {
+          state.spotNearby[spotId] = { loading: false, places: places || [] };
+          if (state.selectedSpotId === spotId) render();
+        });
+      }
+      return;
+    }
     const jumpBtn = e.target.closest('[data-jump-spot]');
     if (jumpBtn) {
       const spot = SPOTS.find(s => s.id === jumpBtn.dataset.jumpSpot);
@@ -1412,10 +1590,24 @@ function bindEvents() {
   });
 }
 
-// Boot
+// Boot & fetch live public Barcelona data providers (Open-Meteo Weather/Marine/Air + CityBikes Bicing)
 initWeekdayStrip();
 initPresets();
 initAssistantControls();
 bindEvents();
 startLiveClockTick();
 render();
+
+const refreshLiveData = () => {
+  fetchAllLiveProviders((lp) => {
+    // Sync today's real astronomical sunrise/sunset from Open-Meteo when live
+    if (lp.weather?.sunrise && lp.weather?.sunset && state.isLive) {
+      SEASONS[state.season].sunrise = lp.weather.sunrise.hour;
+      SEASONS[state.season].sunset = lp.weather.sunset.hour;
+      SEASONS[state.season].duskEnd = lp.weather.sunset.hour + 0.6;
+    }
+    render();
+  });
+};
+refreshLiveData();
+setInterval(refreshLiveData, 5 * 60 * 1000);
