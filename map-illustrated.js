@@ -58,6 +58,15 @@ export function latLngToWorld([lat, lng]) {
 
 function degToRad(d) { return (d * Math.PI) / 180; }
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function normalizeAngle(rad) {
+  let a = rad % (Math.PI * 2);
+  if (a > Math.PI) a -= Math.PI * 2;
+  if (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+function shortestAngleDiff(from, to) {
+  return normalizeAngle(to - from);
+}
 
 function hexToRgb(hex) {
   const clean = hex.replace('#', '');
@@ -513,7 +522,7 @@ export class IllustratedMap {
 
   orbitBy(deltaDeg) {
     if (!this.is3D) this.set3D(true);
-    this.targetCamera.bearing += degToRad(deltaDeg);
+    this.targetCamera.bearing = normalizeAngle(this.targetCamera.bearing + degToRad(deltaDeg));
     this.needsRender = true;
   }
 
@@ -552,9 +561,9 @@ export class IllustratedMap {
   project(wx, wy, wz = 0) {
     const c = this.camera;
     const isNarrow = this.width < 600;
-    const baseScale = Math.min(this.width / (isNarrow ? 580 : 1040), this.height / (isNarrow ? 680 : 760)) * c.zoom;
+    const baseScale = Math.min(this.width / (isNarrow ? 680 : 1040), this.height / (isNarrow ? 720 : 760)) * c.zoom;
     const cx = this.width * 0.5;
-    const cy = this.height * (isNarrow ? 0.49 : 0.455 + (c.pitch / degToRad(52)) * 0.03);
+    const cy = this.height * (isNarrow ? 0.48 : 0.455 + (c.pitch / degToRad(52)) * 0.03);
 
     const dx = wx - c.panX;
     const dy = wy - c.panY;
@@ -581,10 +590,12 @@ export class IllustratedMap {
     const cv = this.canvas;
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
 
+    // Two-finger iPhone pinch-to-zoom & twist-orbit with wrap-safe angle delta & no finger-lift jump
     cv.addEventListener('touchstart', (e) => {
       if (e.touches.length === 2) {
         e.preventDefault();
         this.pointer.down = false;
+        this.pointer.moved = true;
         const [t1, t2] = e.touches;
         this.touchPinch = {
           dist: Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY),
@@ -603,13 +614,22 @@ export class IllustratedMap {
         const angle = Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX);
         this.setZoom(this.touchPinch.startZoom * (dist / Math.max(10, this.touchPinch.dist)));
         if (this.is3D) {
-          this.targetCamera.bearing = this.touchPinch.startBearing + (angle - this.touchPinch.angle);
+          const dAngle = shortestAngleDiff(this.touchPinch.angle, angle);
+          // Small deadzone (4°) prevents accidental spin while pure pinching
+          if (Math.abs(dAngle) > 0.07) {
+            this.targetCamera.bearing = normalizeAngle(this.touchPinch.startBearing + dAngle);
+          }
         }
         this.needsRender = true;
       }
     }, { passive: false });
 
-    cv.addEventListener('touchend', () => { this.touchPinch = null; });
+    cv.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) {
+        this.touchPinch = null;
+        this.pointer.down = false;
+      }
+    });
 
     cv.addEventListener('pointerdown', (e) => {
       if (this.touchPinch) return;
@@ -637,8 +657,8 @@ export class IllustratedMap {
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) this.pointer.moved = true;
 
       if (this.pointer.mode === 'orbit') {
-        this.targetCamera.bearing = this.pointer.startBearing - dx * 0.0075;
-        const nextPitch = clamp(this.pointer.startPitch + dy * 0.006, 0, degToRad(60));
+        this.targetCamera.bearing = normalizeAngle(this.pointer.startBearing - dx * 0.0075);
+        const nextPitch = clamp(this.pointer.startPitch + dy * 0.006, 0, degToRad(58));
         this.targetCamera.pitch = nextPitch;
         this.is3D = nextPitch > degToRad(8);
         if (this.callbacks.onCameraChange) {
@@ -646,17 +666,18 @@ export class IllustratedMap {
         }
       } else {
         const isNarrow = this.width < 600;
-        const baseScale = Math.min(this.width / (isNarrow ? 580 : 1040), this.height / (isNarrow ? 680 : 760)) * this.camera.zoom;
-        const cosP = Math.max(0.45, Math.cos(this.camera.pitch));
-        const wxDelta = -dx / baseScale;
-        const wyDelta = -dy / (baseScale * cosP);
-        const cosB = Math.cos(-this.camera.bearing);
-        const sinB = Math.sin(-this.camera.bearing);
-        const rx = wxDelta * cosB - wyDelta * sinB;
-        const ry = wxDelta * sinB + wyDelta * cosB;
+        const baseScale = Math.min(this.width / (isNarrow ? 680 : 1040), this.height / (isNarrow ? 720 : 760)) * this.camera.zoom;
+        const cosP = Math.max(0.42, Math.cos(this.camera.pitch));
+        const u = -dx / baseScale;
+        const v = -dy / (baseScale * cosP);
+        // Exact inverse of current bearing rotation so panning ALWAYS matches finger/mouse direction at any angle
+        const cosB = Math.cos(this.camera.bearing);
+        const sinB = Math.sin(this.camera.bearing);
+        const dPanX = u * cosB + v * sinB;
+        const dPanY = -u * sinB + v * cosB;
 
-        this.targetCamera.panX = clamp(this.pointer.startPanX + rx, -460, 460);
-        this.targetCamera.panY = clamp(this.pointer.startPanY + ry, -340, 340);
+        this.targetCamera.panX = clamp(this.pointer.startPanX + dPanX, -460, 460);
+        this.targetCamera.panY = clamp(this.pointer.startPanY + dPanY, -340, 340);
       }
       this.needsRender = true;
     });
@@ -696,11 +717,13 @@ export class IllustratedMap {
       }
 
       const order = ['A', 'D', 'E', 'C', 'B'];
+      const is3DNow = clamp(this.camera.pitch / degToRad(52), 0, 1);
       for (const zId of order) {
         const z = this.zonesWorld.find(zw => zw.id === zId);
+        const zElev = z.elevation * is3DNow * 0.72 + 1;
         for (const wPoly of z.wPolys) {
           const sPoly = wPoly.map(([wx, wy]) => {
-            const p = this.project(wx, wy, z.elevation * (this.camera.pitch > 0.05 ? 0.65 : 0));
+            const p = this.project(wx, wy, zElev);
             return [p.sx, p.sy];
           });
           if (pointInPoly(mx, my, sPoly)) {
@@ -770,7 +793,7 @@ export class IllustratedMap {
       const ease = 0.22;
       let moving = false;
 
-      for (const k of ['panX', 'panY', 'zoom', 'pitch', 'bearing']) {
+      for (const k of ['panX', 'panY', 'zoom', 'pitch']) {
         const diff = t[k] - c[k];
         if (Math.abs(diff) > 0.0006) {
           c[k] += diff * ease;
@@ -778,6 +801,15 @@ export class IllustratedMap {
         } else {
           c[k] = t[k];
         }
+      }
+
+      // Shortest-arc bearing interpolation so rotating across ±180° never whips backward
+      const bDiff = shortestAngleDiff(c.bearing, t.bearing);
+      if (Math.abs(bDiff) > 0.0006) {
+        c.bearing = normalizeAngle(c.bearing + bDiff * ease);
+        moving = true;
+      } else {
+        c.bearing = normalizeAngle(t.bearing);
       }
 
       if (moving && this.callbacks.onCameraChange) {
@@ -849,38 +881,55 @@ export class IllustratedMap {
     return out;
   }
 
+  // Draws extruded side walls sorted strictly back-to-front by camera depth at ANY 360° bearing!
+  _drawSortedSideWalls(ctx, botPts, topPts, sideColor, sunDirX = -0.6, useDirectional = true) {
+    const [sr, sg, sb] = hexToRgb(sideColor);
+    const quads = [];
+    const n = topPts.length;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const b0 = botPts[i], b1 = botPts[j];
+      const t0 = topPts[i], t1 = topPts[j];
+      const avgDepth = (b0.depth + b1.depth) * 0.5;
+      quads.push({ b0, b1, t0, t1, avgDepth });
+    }
+    // Painter's algorithm: farthest side quads first, closest side quads last!
+    quads.sort((a, b) => a.avgDepth - b.avgDepth);
+
+    for (const q of quads) {
+      const edgeX = q.t1.sx - q.t0.sx;
+      const edgeY = q.t1.sy - q.t0.sy;
+      const len = Math.hypot(edgeX, edgeY) || 1;
+      const nx = edgeY / len;
+      const ny = -edgeX / len;
+      const light = useDirectional
+        ? clamp(0.84 + (nx * -sunDirX + ny * 0.42) * 0.28, 0.56, 1.18)
+        : clamp(0.88 + (nx * 0.16), 0.72, 1.10);
+      ctx.fillStyle = `rgb(${Math.min(255, Math.round(sr * light))},${Math.min(255, Math.round(sg * light))},${Math.min(255, Math.round(sb * light))})`;
+      ctx.beginPath();
+      ctx.moveTo(q.b0.sx, q.b0.sy);
+      ctx.lineTo(q.b1.sx, q.b1.sy);
+      ctx.lineTo(q.t1.sx, q.t1.sy);
+      ctx.lineTo(q.t0.sx, q.t0.sy);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
   _drawSmoothTerrainTier(ctx, worldPts, zBottom, zTop, topColor, sideColor, sunDirX = -0.6) {
     const smoothWorld = this._sampleSmoothPoints(worldPts, 4);
     const topPts = smoothWorld.map(([wx, wy]) => this.project(wx, wy, zTop));
 
     if (this.camera.pitch > 0.02 && zTop > zBottom) {
       const botPts = smoothWorld.map(([wx, wy]) => this.project(wx, wy, zBottom));
-      const [sr, sg, sb] = hexToRgb(sideColor);
-      for (let i = 0; i < smoothWorld.length; i++) {
-        const j = (i + 1) % smoothWorld.length;
-        const edgeX = topPts[j].sx - topPts[i].sx;
-        const edgeY = topPts[j].sy - topPts[i].sy;
-        const len = Math.hypot(edgeX, edgeY) || 1;
-        const nx = edgeY / len;
-        const ny = -edgeX / len;
-        const light = clamp(0.84 + (nx * -sunDirX + ny * 0.45) * 0.28, 0.56, 1.18);
-        ctx.fillStyle = `rgb(${Math.min(255, Math.round(sr * light))},${Math.min(255, Math.round(sg * light))},${Math.min(255, Math.round(sb * light))})`;
-        ctx.beginPath();
-        ctx.moveTo(botPts[i].sx, botPts[i].sy);
-        ctx.lineTo(botPts[j].sx, botPts[j].sy);
-        ctx.lineTo(topPts[j].sx, topPts[j].sy);
-        ctx.lineTo(topPts[i].sx, topPts[i].sy);
-        ctx.closePath();
-        ctx.fill();
-      }
+      this._drawSortedSideWalls(ctx, botPts, topPts, sideColor, sunDirX, true);
     }
 
-    // Sculpted plateau with subtle topographic rim highlight
     this._tracePoly(ctx, topPts, true);
     ctx.fillStyle = topColor;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.lineWidth = 1.05;
     ctx.stroke();
   }
 
@@ -888,20 +937,7 @@ export class IllustratedMap {
     const topPts = worldPts.map(([wx, wy]) => this.project(wx, wy, zTop));
     if (this.camera.pitch > 0.02 && zTop > zBottom) {
       const botPts = worldPts.map(([wx, wy]) => this.project(wx, wy, zBottom));
-      const [sr, sg, sb] = hexToRgb(sideColor);
-      for (let i = 0; i < worldPts.length; i++) {
-        const j = (i + 1) % worldPts.length;
-        // Subtle directional facade shading for crisp 3D depth
-        const shade = i % 2 === 0 ? 1.06 : 0.86;
-        ctx.fillStyle = `rgb(${Math.min(255, Math.round(sr * shade))},${Math.min(255, Math.round(sg * shade))},${Math.min(255, Math.round(sb * shade))})`;
-        ctx.beginPath();
-        ctx.moveTo(botPts[i].sx, botPts[i].sy);
-        ctx.lineTo(botPts[j].sx, botPts[j].sy);
-        ctx.lineTo(topPts[j].sx, topPts[j].sy);
-        ctx.lineTo(topPts[i].sx, topPts[i].sy);
-        ctx.closePath();
-        ctx.fill();
-      }
+      this._drawSortedSideWalls(ctx, botPts, topPts, sideColor, -0.6, false);
     }
     this._tracePoly(ctx, topPts, true);
     ctx.fillStyle = topColor;
@@ -1010,19 +1046,21 @@ export class IllustratedMap {
       this._drawExtrudedPolygon(ctx, basePts, lm.baseZ, lm.baseZ + lift * 0.42, '#ecd0a5', '#be8e58', 'rgba(110,72,34,0.28)', 0.8);
 
       const spires = [
-        { ox: -8.5, oy: -5, h: 0.76, w: 2.6 }, { ox: -4, oy: -5.5, h: 0.82, w: 2.6 },
-        { ox: 4, oy: -5.5, h: 0.82, w: 2.6 }, { ox: 8.5, oy: -5, h: 0.76, w: 2.6 },
-        { ox: -8, oy: 5, h: 0.74, w: 2.6 }, { ox: 8, oy: 5, h: 0.74, w: 2.6 },
-        { ox: 0, oy: 0, h: 1.25, w: 5.0 } // Central Jesus Tower
-      ];
-      spires.forEach((sp, i) => {
-        const sb = this.project(lm.wx + sp.ox, lm.wy + sp.oy, lm.baseZ + lift * 0.36);
-        const st = this.project(lm.wx + sp.ox, lm.wy + sp.oy, lm.baseZ + lift * sp.h);
-        ctx.fillStyle = i === spires.length - 1 ? (isNight ? '#f6cb8b' : '#e2b173') : (isNight ? '#e4b072' : '#d29c60');
+        { ox: -8.5, oy: -5, h: 0.76, w: 2.6, central: false }, { ox: -4, oy: -5.5, h: 0.82, w: 2.6, central: false },
+        { ox: 4, oy: -5.5, h: 0.82, w: 2.6, central: false }, { ox: 8.5, oy: -5, h: 0.76, w: 2.6, central: false },
+        { ox: -8, oy: 5, h: 0.74, w: 2.6, central: false }, { ox: 8, oy: 5, h: 0.74, w: 2.6, central: false },
+        { ox: 0, oy: 0, h: 1.25, w: 5.0, central: true }
+      ].map(sp => ({
+        ...sp,
+        sb: this.project(lm.wx + sp.ox, lm.wy + sp.oy, lm.baseZ + lift * 0.36),
+        st: this.project(lm.wx + sp.ox, lm.wy + sp.oy, lm.baseZ + lift * sp.h)
+      })).sort((a, b) => a.sb.depth - b.sb.depth);
+      spires.forEach(sp => {
+        ctx.fillStyle = sp.central ? (isNight ? '#f6cb8b' : '#e2b173') : (isNight ? '#e4b072' : '#d29c60');
         ctx.beginPath();
-        ctx.moveTo(sb.sx - sp.w * sc, sb.sy);
-        ctx.lineTo(st.sx, st.sy);
-        ctx.lineTo(sb.sx + sp.w * sc, sb.sy);
+        ctx.moveTo(sp.sb.sx - sp.w * sc, sp.sb.sy);
+        ctx.lineTo(sp.st.sx, sp.st.sy);
+        ctx.lineTo(sp.sb.sx + sp.w * sc, sp.sb.sy);
         ctx.closePath();
         ctx.fill();
         ctx.strokeStyle = 'rgba(120, 74, 30, 0.32)';
@@ -1155,16 +1193,22 @@ export class IllustratedMap {
       ];
       this._drawExtrudedPolygon(ctx, pts, lm.baseZ, lm.baseZ + lift * 0.68, '#d4bfa0', '#9f8b70');
     } else if (lm.type === 'twins') {
-      // Hotel Arts (white steel exoskeleton) & Torre Mapfre (dark reflective glass)
-      const h = Math.max(18 * sc, base.sy - top.sy);
-      const w = 5.6 * sc;
-      ctx.fillStyle = isNight ? '#38bdf8' : '#e2e8f0';
-      ctx.fillRect(base.sx - w * 2.15, base.sy - h, w * 1.45, h);
-      ctx.strokeStyle = isNight ? '#bae6fd' : '#64748b';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(base.sx - w * 2.15, base.sy - h, w * 1.45, h);
-      ctx.fillStyle = isNight ? '#6366f1' : '#64748b';
-      ctx.fillRect(base.sx + w * 0.45, base.sy - h * 0.96, w * 1.45, h * 0.96);
+      // Port Olímpic Twin Towers (Hotel Arts + Torre Mapfre) projected at true 3D world offsets so they orbit cleanly!
+      const tA = [
+        [lm.wx - 10, lm.wy - 3.5], [lm.wx - 3, lm.wy - 3.5],
+        [lm.wx - 3, lm.wy + 3.5], [lm.wx - 10, lm.wy + 3.5]
+      ];
+      const tB = [
+        [lm.wx + 3, lm.wy - 3.5], [lm.wx + 10, lm.wy - 3.5],
+        [lm.wx + 10, lm.wy + 3.5], [lm.wx + 3, lm.wy + 3.5]
+      ];
+      const towers = [
+        { pts: tA, depth: this.project(lm.wx - 6.5, lm.wy, lm.baseZ).depth, topC: isNight ? '#38bdf8' : '#e2e8f0', sideC: isNight ? '#0284c7' : '#94a3b8', h: lift },
+        { pts: tB, depth: this.project(lm.wx + 6.5, lm.wy, lm.baseZ).depth, topC: isNight ? '#818cf8' : '#64748b', sideC: isNight ? '#4f46e5' : '#475569', h: lift * 0.96 }
+      ].sort((a, b) => a.depth - b.depth);
+      towers.forEach(tw => {
+        this._drawExtrudedPolygon(ctx, tw.pts, lm.baseZ, lm.baseZ + tw.h, tw.topC, tw.sideC, 'rgba(255,255,255,0.28)', 0.8);
+      });
     } else if (lm.type === 'calatrava') {
       const h = Math.max(16 * sc, base.sy - top.sy);
       ctx.strokeStyle = '#ffffff';
@@ -1569,12 +1613,12 @@ export class IllustratedMap {
     ctx.lineWidth = 3.2;
     ctx.stroke();
 
-    // 3. Sculpted Multi-Tier 3D Terrain Massifs
+    // 3. Sculpted Multi-Tier 3D Terrain Massifs (sorted by z elevation, then true rotated camera depth!)
     const sortedTiers = [...this.tiersWorld].sort((a, b) => {
       if ((a.zBottom || 0) !== (b.zBottom || 0)) return (a.zBottom || 0) - (b.zBottom || 0);
-      const ay = a.pts.reduce((s, p) => s + p[1], 0) / a.pts.length;
-      const by = b.pts.reduce((s, p) => s + p[1], 0) / b.pts.length;
-      return ay - by;
+      const aDepth = a.pts.reduce((s, p) => s + this.project(p[0], p[1], a.z).depth, 0) / a.pts.length;
+      const bDepth = b.pts.reduce((s, p) => s + this.project(p[0], p[1], b.z).depth, 0) / b.pts.length;
+      return aDepth - bDepth;
     });
     sortedTiers.forEach(t => {
       const botZ = (t.zBottom || 0) * is3DAmount;

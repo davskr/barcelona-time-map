@@ -132,6 +132,10 @@ const el = {
   timeDock: document.querySelector('.time-dock'),
   inspectorPanel: document.getElementById('inspector-panel'),
   btnCloseMobileSidebar: document.getElementById('btn-close-mobile-sidebar'),
+  btnCloseMobileTime: document.getElementById('btn-close-mobile-time'),
+  mobBtnOrbit: document.getElementById('mob-btn-orbit'),
+  mobBtnReset: document.getElementById('mob-btn-reset'),
+  mobileSpotCard: document.getElementById('mobile-spot-card'),
   mobBtnTime: document.getElementById('mob-btn-time'),
   mobBtnGuide: document.getElementById('mob-btn-guide'),
   mobBtnZones: document.getElementById('mob-btn-zones'),
@@ -211,7 +215,10 @@ const callbacks = {
     } else {
       streetMap.focusPoint(HOME_LOCATION.lat, HOME_LOCATION.lng, 14);
     }
-    if (isMobileViewport()) state.mobileSheet = 'zones';
+    if (isMobileViewport()) {
+      state.mobileSheet = null;
+      state.assistantOpen = false;
+    }
     render();
   },
   onSelectZone(zoneId) {
@@ -797,6 +804,9 @@ function syncViewButtons() {
   el.btnQuick3D.classList.toggle('is-active', isIll && state.is3D);
   el.btnQuick3D.textContent = isIll && state.is3D ? '2D' : '3D';
   el.orbitControls.classList.toggle('is-hidden', !(isIll && state.is3D));
+  if (el.mobBtnOrbit) {
+    el.mobBtnOrbit.classList.toggle('is-hidden', !(isIll && state.is3D));
+  }
 
   if (!isIll) {
     el.orientationCaption.textContent = 'True North Street Map · Live Day/Night Tiles';
@@ -1164,6 +1174,61 @@ function renderMatrix() {
     renderGrid('weekend', 'Weekend (Sat–Sun)');
 }
 
+function renderMobileSpotCard(evaluations) {
+  if (!el.mobileSpotCard) return;
+  if (!isMobileViewport() || state.mobileSheet || (!state.selectedSpotId && !state.selectedHome)) {
+    el.mobileSpotCard.classList.add('is-hidden');
+    el.mobileSpotCard.innerHTML = '';
+    return;
+  }
+
+  if (state.selectedHome) {
+    const homeBicing = getNearbyBicingSummary(HOME_LOCATION.lat, HOME_LOCATION.lng, 550);
+    el.mobileSpotCard.classList.remove('is-hidden');
+    el.mobileSpotCard.style.borderColor = '#f43f5e';
+    el.mobileSpotCard.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+        <div>
+          <span style="font-family:var(--font-mono); font-size:9.5px; font-weight:700; color:#f43f5e; text-transform:uppercase;">Home Base · ${HOME_LOCATION.metro}</span>
+          <div style="font-size:15px; font-weight:700; margin-top:2px;">${HOME_LOCATION.name}</div>
+          <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">${homeBicing ? `🚲 ${homeBicing.totalBikes} bikes (${homeBicing.totalEbikes} e-bikes) nearby` : HOME_LOCATION.neighborhood}</div>
+        </div>
+        <button class="close-small" data-mob-action="close-spot" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="ext-actions-row" style="margin-top:8px;">
+        <a class="ext-link-btn ext-link-primary" href="${buildGoogleMapsPlaceUrl('Metro La Pau', HOME_LOCATION.lat, HOME_LOCATION.lng)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
+        <button class="ext-link-btn" data-mob-action="open-details" type="button">Fastest Spots</button>
+      </div>
+    `;
+    return;
+  }
+
+  const spot = SPOTS.find(s => s.id === state.selectedSpotId);
+  if (!spot) return;
+  const zone = ZONES.find(z => z.id === spot.zone);
+  const areaMeta = AREA_TYPES.find(a => a.id === spot.areaType);
+  const transit = getTransitFromLaPau(spot.id);
+  const ev = evaluations[spot.zone];
+
+  el.mobileSpotCard.classList.remove('is-hidden');
+  el.mobileSpotCard.style.borderColor = areaMeta.color;
+  el.mobileSpotCard.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+      <div style="min-width:0;">
+        <span style="font-family:var(--font-mono); font-size:9.5px; font-weight:700; color:${areaMeta.color}; text-transform:uppercase;">${areaMeta.label} · ${zone.code} · ~${transit.mins}m ${transit.line}</span>
+        <div style="font-size:14.5px; font-weight:700; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${spot.name}</div>
+        <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">${ev.statusLabel} · ${transit.route}</div>
+      </div>
+      <button class="close-small" data-mob-action="close-spot" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="ext-actions-row" style="margin-top:8px;">
+      <a class="ext-link-btn ext-link-primary" href="${buildGoogleMapsDirectionsUrl(spot.lat, spot.lng, 'transit')}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
+      <a class="ext-link-btn" href="${buildAppleMapsDirectionsUrl(spot.lat, spot.lng)}" target="_blank" rel="noopener noreferrer">Apple Maps ↗</a>
+      <button class="ext-link-btn" data-mob-action="open-details" type="button">Full Info</button>
+    </div>
+  `;
+}
+
 function render() {
   const evaluations = getEvaluations();
   const areaEvaluations = getAreaEvaluations();
@@ -1258,6 +1323,7 @@ function render() {
   renderAreasList(areaEvaluations);
   if (state.sidebarTab === 'insights') renderInsightsPanel();
   renderSelectionDetail(evaluations, areaEvaluations);
+  renderMobileSpotCard(evaluations);
   renderAssistant();
 
   // Sync map engines
@@ -1390,6 +1456,33 @@ function bindEvents() {
     state.mobileSheet = null;
     render();
   });
+  if (el.btnCloseMobileTime) {
+    el.btnCloseMobileTime.addEventListener('click', () => {
+      state.mobileSheet = null;
+      render();
+    });
+  }
+  if (el.mobBtnOrbit) {
+    el.mobBtnOrbit.addEventListener('click', () => illustratedMap.orbitBy(45));
+  }
+  if (el.mobBtnReset) {
+    el.mobBtnReset.addEventListener('click', () => {
+      if (state.mapView === 'illustrated') illustratedMap.resetView();
+      else streetMap.resetView();
+    });
+  }
+  if (el.mobileSpotCard) {
+    el.mobileSpotCard.addEventListener('click', (e) => {
+      if (e.target.closest('[data-mob-action="close-spot"]')) {
+        callbacks.onClearSelection();
+        return;
+      }
+      if (e.target.closest('[data-mob-action="open-details"]')) {
+        state.mobileSheet = 'zones';
+        render();
+      }
+    });
+  }
 
   el.btnToggleClusters.addEventListener('click', () => { state.showClusters = !state.showClusters; render(); });
 

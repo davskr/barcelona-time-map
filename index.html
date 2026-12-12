@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
 
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=9" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -230,6 +230,10 @@
 
       <!-- Bottom Floating Time Dock -->
       <section class="time-dock" aria-label="Time and cadence controls">
+        <div class="mobile-sheet-bar time-sheet-bar">
+          <span class="sheet-title-mob">Time &amp; Weekly Cadence</span>
+          <button id="btn-close-mobile-time" class="close-small" type="button" aria-label="Close time panel">✕</button>
+        </div>
         <div class="time-dock-top">
           <div class="time-readout-group">
             <button id="btn-play" class="play-btn" type="button" aria-label="Play or pause 24-hour cycle" title="Play/Pause (Space)">
@@ -285,6 +289,15 @@
 
         <div id="presets-row" class="presets-row" role="group" aria-label="Weekly cadence presets"></div>
       </section>
+      <!-- Mobile Quick Map Controls (Reset / Orbit on Right Edge) -->
+      <div id="mobile-map-tools" class="mobile-map-tools" aria-label="Mobile map actions">
+        <button id="mob-btn-orbit" class="mob-tool-btn is-hidden" type="button" title="Rotate 3D view">↻</button>
+        <button id="mob-btn-reset" class="mob-tool-btn" type="button" title="Reset map view & north">⌖</button>
+      </div>
+
+      <!-- Mobile Floating Spot Preview Card (pops cleanly above bottom nav when tapping a pin!) -->
+      <div id="mobile-spot-card" class="mobile-spot-card is-hidden" role="region" aria-label="Selected place preview"></div>
+
       <!-- Mobile Bottom Navigation Bar (iPhone / Mobile PWA) -->
       <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation">
         <button id="mob-btn-time" class="mob-nav-btn" type="button" data-mob-sheet="time">
@@ -408,6 +421,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=9"></script>
 </body>
 </html>

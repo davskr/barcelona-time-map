@@ -2761,7 +2761,9 @@ kbd {
 
 /* Desktop defaults for mobile-only chrome */
 .mobile-nav,
-.mobile-sheet-bar {
+.mobile-sheet-bar,
+.mobile-map-tools,
+.mobile-spot-card {
   display: none;
 }
 
@@ -2798,33 +2800,42 @@ kbd {
   .topbar-row {
     align-items: center;
     flex-wrap: nowrap;
+    justify-content: space-between;
     gap: 6px;
   }
 
   .brand-pill {
-    padding: 7px 11px;
-    border-radius: 14px;
+    padding: 6px 11px;
+    border-radius: 999px;
     min-width: 0;
+    flex-shrink: 0;
   }
 
   .brand-title-row h1 {
-    font-size: 20px;
+    font-size: 16px;
+    font-weight: 700;
   }
 
   .brand-divider,
   .brand-sub,
-  .brand-caption {
-    display: none;
+  .brand-caption,
+  #btn-weather-pill {
+    display: none !important;
   }
 
   .toolbar-pills {
     flex-wrap: nowrap;
     gap: 5px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    overflow: visible;
+    flex-shrink: 0;
   }
-  .toolbar-pills::-webkit-scrollbar { display: none; }
 
+  .segmented .seg-btn {
+    padding: 5px 10px;
+    font-size: 11.5px;
+  }
+
+  #btn-toggle-clusters,
   #btn-toggle-cadence,
   #btn-toggle-prime,
   #btn-open-matrix {
@@ -2846,23 +2857,89 @@ kbd {
     padding: 4px 9px;
   }
 
+  .street-provider-bar {
+    align-self: stretch;
+  }
+
   .zoom-stack,
   .compass-widget,
   .assistant-fab {
     display: none !important;
   }
 
+  /* Mobile Floating Quick Tools (Orbit / Reset) on Right Edge */
+  .mobile-map-tools {
+    position: fixed;
+    right: 10px;
+    top: calc(98px + env(safe-area-inset-top));
+    z-index: 520;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  html.is-embedded-phone .mobile-map-tools {
+    top: 136px;
+  }
+
+  .mob-tool-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-glass);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    color: var(--text-primary);
+    font-size: 16px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  }
+
+  .mob-tool-btn.is-hidden {
+    display: none;
+  }
+
+  /* Mobile Floating Spot Preview Card above bottom nav */
+  .mobile-spot-card {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    z-index: 550;
+    display: block;
+    background: var(--surface-glass);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1.5px solid var(--border-strong);
+    border-radius: 18px;
+    padding: 12px 13px;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38);
+    animation: fadeSlide 0.2s var(--ease-snappy);
+  }
+
+  .mobile-spot-card.is-hidden {
+    display: none;
+  }
+
+  html.is-embedded-phone .mobile-spot-card {
+    bottom: 84px;
+  }
+
   /* Bottom iOS Navigation Bar */
   .mobile-nav {
     position: fixed;
-    left: 12px;
-    right: 12px;
-    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 10px;
+    right: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom));
     z-index: 600;
     display: grid;
-    grid-template-columns: 1.25fr 1fr 1fr 1fr;
-    gap: 6px;
-    padding: 6px;
+    grid-template-columns: 1.3fr 1fr 1fr 1fr;
+    gap: 5px;
+    padding: 5px;
     background: var(--surface-glass);
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
@@ -2875,17 +2952,18 @@ kbd {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 4px;
     border: none;
     background: transparent;
     color: var(--text-secondary);
     font-family: var(--font-sans);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
-    padding: 9px 6px;
+    padding: 9px 4px;
     border-radius: 14px;
     cursor: pointer;
-    transition: all 0.18s ease;
+    white-space: nowrap;
+    transition: all 0.16s var(--ease-snappy);
   }
 
   .mob-nav-btn.is-active {
@@ -2894,13 +2972,14 @@ kbd {
   }
 
   .mob-dot-live {
-    width: 7px;
-    height: 7px;
+    width: 6.5px;
+    height: 6.5px;
     border-radius: 50%;
     background: #10b981;
+    flex-shrink: 0;
   }
 
-  /* Slide-Up Time Sheet */
+  /* Slide-Up Time Sheet (tidy mobile layout, zero ghosting) */
   .time-dock {
     position: fixed;
     left: 10px;
@@ -2909,17 +2988,39 @@ kbd {
     bottom: calc(74px + env(safe-area-inset-bottom));
     z-index: 560;
     border-radius: 20px;
-    padding: 12px 13px;
+    padding: 8px 12px 12px;
+    max-height: calc(100dvh - 185px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    visibility: hidden;
     opacity: 0;
     pointer-events: none;
-    transform: translateY(18px);
-    transition: opacity 0.22s ease, transform 0.22s ease;
+    transform: translateY(16px);
+    transition: opacity 0.18s ease, transform 0.2s var(--ease-snappy), visibility 0.18s ease;
   }
 
   .time-dock.is-mobile-open {
+    visibility: visible;
     opacity: 1;
     pointer-events: auto;
     transform: translateY(0);
+  }
+
+  .time-dock-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .context-toggles {
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .day-btn {
+    padding: 4px 5.5px;
+    font-size: 10px;
   }
 
   .presets-row {
@@ -2933,38 +3034,68 @@ kbd {
     right: 10px;
     width: auto;
     bottom: calc(74px + env(safe-area-inset-bottom));
-    max-height: 68dvh;
+    max-height: calc(100dvh - 195px);
     z-index: 570;
+    overscroll-behavior: contain;
+    visibility: visible;
   }
 
-  /* Slide-Up Zones / Areas Sidebar Sheet */
+  .assistant-widget.is-hidden {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Slide-Up Zones / Areas / Insights Sheet */
   .inspector-panel {
     position: fixed;
     left: 10px;
     right: 10px;
     bottom: calc(74px + env(safe-area-inset-bottom));
-    height: 68dvh;
+    height: calc(100dvh - 195px);
+    max-height: 68dvh;
     border-radius: 22px;
     border: 1px solid var(--border-strong);
     box-shadow: 0 24px 56px rgba(0, 0, 0, 0.42);
     z-index: 580;
+    visibility: hidden;
     opacity: 0;
     pointer-events: none;
-    transform: translateY(20px);
-    transition: opacity 0.22s ease, transform 0.22s ease;
+    transform: translateY(18px);
+    transition: opacity 0.18s ease, transform 0.2s var(--ease-snappy), visibility 0.18s ease;
   }
 
   .inspector-panel.is-mobile-open {
+    visibility: visible;
     opacity: 1;
     pointer-events: auto;
     transform: translateY(0);
+  }
+
+  .panel-scroll {
+    padding: 8px 14px 16px;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
   .mobile-sheet-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 14px 4px;
+    padding: 6px 12px 4px;
+  }
+
+  .time-sheet-bar {
+    padding: 2px 0 6px;
+  }
+
+  .sheet-title-mob {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
   }
 
   .sheet-grabber {
