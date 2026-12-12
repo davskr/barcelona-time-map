@@ -47,7 +47,7 @@
               <button id="btn-view-street" class="seg-btn" type="button" title="True North live streets">Streets</button>
             </div>
 
-            <button id="btn-toggle-clusters" class="chip-btn is-active" type="button" title="Highlight activity cluster zones on map">
+            <button id="btn-toggle-clusters" class="chip-btn" type="button" title="Highlight activity cluster zones on map">
               <span class="chip-dot"></span>Clusters
             </button>
 
@@ -112,7 +112,7 @@
       </button>
 
       <!-- Floating Local Concierge Assistant Pop-up Widget -->
-      <section id="assistant-widget" class="assistant-widget" aria-label="Barcelona Local Guide Assistant">
+      <section id="assistant-widget" class="assistant-widget is-hidden" aria-label="Barcelona Local Guide Assistant">
         <header class="assistant-header">
           <div class="assistant-identity">
             <span class="assistant-avatar" aria-hidden="true">✦</span>
@@ -223,9 +223,9 @@
       </section>
 
       <!-- Floating Assistant Trigger Button (Bottom-Right) -->
-      <button id="btn-assistant-fab" class="assistant-fab is-open" type="button" aria-expanded="true" title="Toggle Barcelona Guide Assistant (G)">
+      <button id="btn-assistant-fab" class="assistant-fab" type="button" aria-expanded="false" title="Open Oriol · Gemini Guide (G)">
         <span class="fab-orb">✦</span>
-        <span class="fab-label">BCN Guide</span>
+        <span class="fab-label">Ask BCN Guide</span>
       </button>
 
       <!-- Bottom Floating Time Dock -->

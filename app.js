@@ -69,7 +69,7 @@ const state = {
   selectedAreaTypeId: null,
   selectedHome: false,
   activeAreaTypes: new Set(AREA_TYPES.map(a => a.id)),
-  showClusters: true,
+  showClusters: false,
   streetProvider: 'osm',            // 'osm' | 'satellite' | 'topo'
   spotWiki: {},                     // spotId -> wiki summary
   spotNearby: {},                   // spotId -> { loading, places }
@@ -80,8 +80,8 @@ const state = {
   liveTimer: null,
   // Mobile bottom sheet: null | 'time' | 'guide' | 'zones'
   mobileSheet: null,
-  // Assistant Pop-up Widget state (open by default on desktop, closed on mobile until tapped)
-  assistantOpen: !isMobileViewport(),
+  // Start Guide collapsed so 100% of the Barcelona map (Montjuïc -> La Pau) is unobstructed on load
+  assistantOpen: false,
   guideMode: 'quick',               // 'quick' | 'chat'
   activePlan: null,                 // multi-stop plan drawn on map from Plan Chat
   chatHistory: [],                  // [{ role: 'bot'|'user', text, thoughts?, plan?, poweredBy? }]
