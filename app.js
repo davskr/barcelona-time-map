@@ -14,7 +14,7 @@ import {
   getTimeBrief,
   formatHour,
   formatHour12
-} from './data.js?v=17';
+} from './data.js?v=22';
 import {
   WEEKDAYS,
   VIBE_OPTIONS,
@@ -29,7 +29,7 @@ import {
   getSpotHeatInfo,
   getZoneSparkline,
   ZONE_TELEMETRY
-} from './concierge.js?v=17';
+} from './concierge.js?v=22';
 import {
   liveProviders,
   fetchAllLiveProviders,
@@ -41,13 +41,13 @@ import {
   buildGoogleMapsMultiStopUrl,
   buildGoogleStreetViewUrl,
   buildAppleMapsDirectionsUrl
-} from './providers.js?v=17';
+} from './providers.js?v=22';
 import {
   getSavedGeminiKey,
   saveGeminiKey,
   hasGeminiKey,
   askGeminiConcierge
-} from './gemini-chat.js?v=17';
+} from './gemini-chat.js?v=22';
 import {
   VETTED_CATEGORIES,
   VETTED_SPOTS,
@@ -58,9 +58,9 @@ import {
   estimateVenueTransitFromLaPau,
   evaluateVettedSpotNow,
   buildUserRouteGoogleMapsUrl
-} from './vetted-spots.js?v=20';
-import { IllustratedMap } from './map-illustrated.js?v=20';
-import { LiveStreetMap } from './map-leaflet.js?v=19';
+} from './vetted-spots.js?v=22';
+import { IllustratedMap } from './map-illustrated.js?v=22';
+import { LiveStreetMap } from './map-leaflet.js?v=22';
 
 const initialLive = getBarcelonaLiveTime();
 const isEmbeddedPhone = new URLSearchParams(window.location.search).get('embedded') === 'phone';
@@ -217,6 +217,8 @@ const el = {
   btnZoomIn: document.getElementById('btn-zoom-in'),
   btnZoomOut: document.getElementById('btn-zoom-out'),
   btnZoomReset: document.getElementById('btn-zoom-reset'),
+  zoomSlider: document.getElementById('zoom-slider'),
+  zoomReadout: document.getElementById('zoom-readout'),
   btnPlay: document.getElementById('btn-play'),
   playIcon: document.getElementById('play-icon'),
   btnLiveToggle: document.getElementById('btn-live-toggle'),
@@ -374,10 +376,33 @@ const callbacks = {
       render();
     }
   },
-  onCameraChange({ is3D, bearing }) {
+  onSelectVetted(venueId) {
+    const v = VETTED_SPOTS.find(item => item.id === venueId);
+    if (!v) return;
+    state.selectedHome = false;
+    state.selectedSpotId = null;
+    state.selectedAreaTypeId = null;
+    state.selectedVettedId = v.id;
+    state.selectedZoneId = v.zone;
+    if (state.mapView === 'illustrated') {
+      illustratedMap.focusPoint(v.lat, v.lng, Math.max(illustratedMap.targetCamera.zoom, state.is3D ? 3.2 : 3.0));
+    } else {
+      streetMap.focusPoint(v.lat, v.lng, 16);
+    }
+    if (isMobileViewport()) {
+      state.mobileSheet = 'zones';
+      state.assistantOpen = false;
+    }
+    if (el.panelScroll) el.panelScroll.scrollTop = 0;
+    render();
+  },
+  onCameraChange({ is3D, bearing, zoom }) {
     if (el.compassDial) {
       const deg = (bearing * 180) / Math.PI;
       el.compassDial.setAttribute('transform', `rotate(${deg.toFixed(1)})`);
+    }
+    if (typeof zoom === 'number') {
+      syncZoomUi(zoom);
     }
     if (state.is3D !== is3D) {
       state.is3D = is3D;
@@ -385,6 +410,29 @@ const callbacks = {
     }
   }
 };
+
+const MIN_ZOOM = 0.70;
+const MAX_ZOOM = 16.0;
+function zoomFromSlider(val) {
+  return MIN_ZOOM * Math.pow(MAX_ZOOM / MIN_ZOOM, val / 100);
+}
+function sliderFromZoom(z) {
+  const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
+  return (Math.log(clamped / MIN_ZOOM) / Math.log(MAX_ZOOM / MIN_ZOOM)) * 100;
+}
+function syncZoomUi(zoom) {
+  if (el.zoomSlider && document.activeElement !== el.zoomSlider) {
+    el.zoomSlider.value = sliderFromZoom(zoom).toFixed(1);
+  }
+  if (el.zoomReadout) {
+    const label = zoom >= 10 ? `${zoom.toFixed(0)}×` : `${zoom.toFixed(1)}×`;
+    el.zoomReadout.textContent = label;
+    el.zoomReadout.classList.toggle('is-street', zoom >= 2.3);
+    el.zoomReadout.title = zoom >= 3.6 ? `Street Level (${label}) — All 84 vetted venues & street names visible`
+      : zoom >= 2.3 ? `Barri Detail (${label}) — Vetted venues & metro stations visible`
+      : `City Overview (${label}) — Zoom in for street-level vetted venues`;
+  }
+}
 
 const illustratedMap = new IllustratedMap(el.illustratedContainer, callbacks);
 const streetMap = new LiveStreetMap(el.leafletContainer, callbacks);
@@ -837,6 +885,49 @@ function renderAssistant() {
 }
 
 function renderAreaTypeBar() {
+  // Cohesive Unified Bar: When a Zone is loaded on desktop, this single bar morphs cleanly into the Zone Activity Focus Bar!
+  if (state.selectedZoneId && !isMobileViewport()) {
+    const zone = ZONES.find(z => z.id === state.selectedZoneId);
+    if (zone) {
+      const groups = getZoneActivityGroups(zone.id);
+      const totalCount = groups.reduce((acc, g) => acc + g.count, 0);
+      const activeGroup = state.zoneActivityFilter ? groups.find(g => g.id === state.zoneActivityFilter) : null;
+      el.areaTypeBar.classList.add('is-zone-scoped');
+      el.areaTypeBar.style.borderColor = activeGroup ? activeGroup.color : zone.color;
+      el.areaTypeBar.innerHTML = `
+        <button type="button" class="atb-zone-chip" style="--zone-tint:color-mix(in srgb, ${zone.color} 18%, transparent);" data-atb-action="clear-zone" title="Exit ${zone.name} focus">
+          <span class="atb-zone-letter" style="background:${zone.color}">${zone.id}</span>
+          <span>${zone.name}</span>
+          <span style="opacity:0.65; font-size:10px;">✕</span>
+        </button>
+        <span class="atb-sep" aria-hidden="true"></span>
+        <button type="button" class="area-pill ${!state.zoneActivityFilter ? 'is-active' : ''}" data-area-filter="all">
+          All (${totalCount})
+        </button>
+        ${groups.map(g => {
+          const isOn = state.zoneActivityFilter === g.id;
+          return `
+            <button
+              type="button"
+              class="area-pill ${isOn ? 'is-active' : ''}"
+              style="${isOn ? `--pill-bg:${g.color}; --pill-fg:#ffffff;` : ''}"
+              data-area-filter="${g.id}"
+              title="Focus on ${g.fullLabel} in ${zone.name}"
+            >
+              <span>${g.emoji}</span>
+              <span>${g.label}</span>
+            </button>
+          `;
+        }).join('')}
+        <span class="atb-sep" aria-hidden="true"></span>
+        <button type="button" class="zfb-mini-btn zfb-ask-btn" data-atb-action="ask-oriol" title="Ask Oriol for a live plan in ${zone.name}">✦ Plan</button>
+      `;
+      return;
+    }
+  }
+
+  el.areaTypeBar.classList.remove('is-zone-scoped');
+  el.areaTypeBar.style.borderColor = '';
   const allActive = state.activeAreaTypes.size === AREA_TYPES.length;
   el.areaTypeBar.innerHTML = `
     <button type="button" class="area-pill ${allActive ? 'is-active' : ''}" data-area-filter="all">
@@ -1302,7 +1393,7 @@ function focusVettedVenue(venueId) {
   state.selectedVettedId = v.id;
   state.selectedHome = false;
   if (state.mapView === 'illustrated') {
-    illustratedMap.focusPoint(v.lat, v.lng, state.is3D ? 1.85 : 1.7);
+    illustratedMap.focusPoint(v.lat, v.lng, Math.max(illustratedMap.targetCamera.zoom, state.is3D ? 3.2 : 2.8));
   } else {
     streetMap.focusPoint(v.lat, v.lng, 16);
   }
@@ -1455,6 +1546,68 @@ function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
       </div>
     `;
     return;
+  }
+
+  if (state.selectedVettedId && !state.selectedSpotId && state.selectedZoneId) {
+    const v = VETTED_SPOTS.find(item => item.id === state.selectedVettedId);
+    if (v) {
+      const cat = VETTED_CATEGORIES.find(c => c.id === v.category) || VETTED_CATEGORIES[0];
+      const zone = ZONES.find(z => z.id === v.zone);
+      const live = getLiveSpotScore(v);
+      const tr = estimateVenueTransitFromLaPau(v);
+      const bicing = getNearbyBicingSummary(v.lat, v.lng, 450);
+      const inRoute = state.userRouteIds.includes(v.id);
+      const pairNearby = getVettedNearSpot({ lat: v.lat, lng: v.lng, zone: v.zone }, 5)
+        .filter(x => x.venue.id !== v.id)
+        .slice(0, 4);
+
+      el.selectionDetail.classList.remove('is-hidden');
+      el.selectionDetail.innerHTML = `
+        <div class="drill-hero" style="border-color:${cat.color};">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px;">
+            <div style="display:flex; gap:10px; align-items:center;">
+              <span class="vetted-icon-badge" style="--vc-color:${cat.color};">${cat.emoji}</span>
+              <div>
+                <span class="detail-kicker" style="color:${cat.color};">${cat.label} · ${v.barri} · ${zone ? zone.code : ''}</span>
+                <h3 class="detail-title" style="margin-top:2px;">${v.name}</h3>
+              </div>
+            </div>
+            <span class="vetted-price">${v.price}</span>
+          </div>
+          <p class="detail-body" style="margin-bottom:8px;">${v.why}</p>
+          <div class="drill-stats-row">
+            <div class="drill-stat-pill">
+              <span class="drill-stat-lbl">Right Now</span>
+              <span class="drill-stat-val" style="color:${live.status === 'prime' ? '#10b981' : live.status === 'good' ? '#38bdf8' : 'var(--text-secondary)'}">${live.badge || v.bestWindow}</span>
+            </div>
+            <div class="drill-stat-pill">
+              <span class="drill-stat-lbl">From La Pau</span>
+              <span class="drill-stat-val" style="color:#f43f5e">~${tr.mins}m ${tr.line}</span>
+            </div>
+            <div class="drill-stat-pill">
+              <span class="drill-stat-lbl">${bicing ? 'Bicing' : 'Best Window'}</span>
+              <span class="drill-stat-val">${bicing ? `🚲 ${bicing.totalBikes} bikes` : v.bestWindow}</span>
+            </div>
+          </div>
+          <div class="ext-actions-row" style="margin-top:11px;">
+            <a class="ext-link-btn ext-link-primary" href="${buildVettedGoogleMapsUrl(v)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
+            <button type="button" class="ext-link-btn vetted-btn-route ${inRoute ? 'is-saved' : ''}" data-toggle-route="${v.id}">${inRoute ? '✓ In My Route' : '+ Add to Route'}</button>
+            <a class="ext-link-btn" href="${buildGoogleMapsDirectionsUrl(v.lat, v.lng, 'transit')}" target="_blank" rel="noopener noreferrer">Transit ↗</a>
+            <a class="ext-link-btn" href="${buildGoogleStreetViewUrl(v.lat, v.lng)}" target="_blank" rel="noopener noreferrer">Street View ↗</a>
+          </div>
+        </div>
+        ${pairNearby.length ? `
+          <div class="drill-spot-section-head">
+            <span class="drill-spot-section-title">Pair Nearby in ${v.barri}</span>
+            <span class="drill-spot-section-sub">Walkable</span>
+          </div>
+          <div class="vetted-inline-list" style="margin-top:0;">
+            ${pairNearby.map(({ venue, dist }) => renderVettedVenueCard(venue, { distMeters: dist })).join('')}
+          </div>
+        ` : ''}
+      `;
+      return;
+    }
   }
 
   if (state.selectedSpotId) {
@@ -1954,6 +2107,13 @@ function render() {
         backLabel = '← Explore';
         crumbDot = ar ? `<span class="zfb-zone-dot" style="background:${ar.color}; width:22px; height:22px; font-size:10px;">${ar.label[0]}</span>` : '';
         crumbTitle = ar ? ar.fullLabel : 'Area';
+      } else if (state.selectedVettedId && state.selectedZoneId) {
+        const vv = VETTED_SPOTS.find(x => x.id === state.selectedVettedId);
+        const zn = ZONES.find(z => z.id === state.selectedZoneId);
+        backAction = 'back-zone';
+        backLabel = zn ? `← ${zn.name}` : '← Explore';
+        crumbDot = zn ? `<span class="zfb-zone-dot" style="background:${zn.color}; width:22px; height:22px; font-size:10px;">${zn.id}</span>` : '';
+        crumbTitle = vv ? vv.name : 'Venue';
       } else if (state.selectedZoneId) {
         const zn = ZONES.find(z => z.id === state.selectedZoneId);
         crumbDot = zn ? `<span class="zfb-zone-dot" style="background:${zn.color}; width:22px; height:22px; font-size:10px;">${zn.id}</span>` : '';
@@ -2292,19 +2452,48 @@ function bindEvents() {
   el.btnTogglePrime.addEventListener('click', () => { state.filterPrimeOnly = !state.filterPrimeOnly; render(); });
 
   el.areaTypeBar.addEventListener('click', (e) => {
+    const actBtn = e.target.closest('[data-atb-action]');
+    if (actBtn) {
+      const act = actBtn.dataset.atbAction;
+      if (act === 'clear-zone') {
+        callbacks.onClearSelection();
+      } else if (act === 'ask-oriol') {
+        const zone = ZONES.find(z => z.id === state.selectedZoneId);
+        const areaMeta = state.zoneActivityFilter ? AREA_TYPES.find(a => a.id === state.zoneActivityFilter) : null;
+        state.guideMode = 'chat';
+        state.assistantOpen = true;
+        render();
+        if (zone) {
+          const prompt = areaMeta
+            ? `Build a ${areaMeta.label.toLowerCase()} plan in ${zone.name} (${zone.code}) right now from La Pau`
+            : `What are the best activities in ${zone.name} (${zone.code}) right now from La Pau?`;
+          sendChatMessage(prompt);
+        }
+      }
+      return;
+    }
     const btn = e.target.closest('[data-area-filter]');
     if (!btn) return;
     toggleAreaTypeFilter(btn.dataset.areaFilter, e.metaKey || e.ctrlKey || e.shiftKey);
   });
 
   el.btnZoomIn.addEventListener('click', () => {
-    if (state.mapView === 'illustrated') illustratedMap.setZoom(illustratedMap.targetCamera.zoom * 1.2);
+    if (state.mapView === 'illustrated') illustratedMap.setZoom(illustratedMap.targetCamera.zoom * 1.25);
     else streetMap.zoomIn();
   });
   el.btnZoomOut.addEventListener('click', () => {
-    if (state.mapView === 'illustrated') illustratedMap.setZoom(illustratedMap.targetCamera.zoom * 0.82);
+    if (state.mapView === 'illustrated') illustratedMap.setZoom(illustratedMap.targetCamera.zoom * 0.8);
     else streetMap.zoomOut();
   });
+  if (el.zoomSlider) {
+    el.zoomSlider.addEventListener('input', (e) => {
+      const z = zoomFromSlider(parseFloat(e.target.value));
+      if (state.mapView === 'illustrated') {
+        illustratedMap.setZoom(z);
+        syncZoomUi(z);
+      }
+    });
+  }
   el.btnZoomReset.addEventListener('click', () => {
     if (state.mapView === 'illustrated') illustratedMap.resetView();
     else streetMap.resetView();

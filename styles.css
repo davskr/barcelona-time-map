@@ -2070,6 +2070,153 @@ html, body {
   margin-top: 2px;
 }
 
+/* Unified Morphing Zone-Scoped Filter Bar (Desktop: replaces separate floating banner!) */
+.area-type-bar.is-zone-scoped {
+  border-width: 1.5px;
+  gap: 5px;
+  padding: 4px 6px;
+}
+
+.atb-zone-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 999px;
+  border: none;
+  background: var(--zone-tint, rgba(20, 184, 166, 0.16));
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.14s ease;
+}
+
+.atb-zone-chip:hover {
+  opacity: 0.85;
+}
+
+.atb-zone-letter {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.atb-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border-strong);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+/* On desktop, zone focus is unified into #area-type-bar so zero extra bar covers Collserola! */
+@media (min-width: 901px) {
+  .zone-focus-banner {
+    display: none !important;
+  }
+}
+
+/* Granular Continuous Vertical Zoom Capsule (0.7x -> 16.0x) */
+.zoom-capsule {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 3px 6px;
+  width: 36px;
+  border-radius: 14px;
+  background: var(--surface-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 12px 28px rgba(0, 0, 0, 0.22);
+}
+
+.zoom-cap-btn {
+  width: 28px;
+  height: 26px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.zoom-cap-btn:hover {
+  background: var(--surface-subtle);
+}
+
+.zoom-slider-rail {
+  width: 28px;
+  height: 92px;
+  position: relative;
+}
+
+.zoom-slider {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 86px;
+  height: 16px;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+}
+
+.zoom-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--border-strong), #14b8a6);
+}
+
+.zoom-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2.5px solid #14b8a6;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s ease;
+}
+
+.zoom-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+
+.zoom-readout {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.zoom-readout.is-street {
+  color: #14b8a6;
+}
+
 .brand-pill-compact {
   border-radius: 999px;
   padding: 6px 13px;
@@ -3096,15 +3243,15 @@ html.is-embedded-phone .inspector-panel {
 .time-dock {
   position: absolute;
   left: 16px;
-  bottom: 12px;
-  width: min(590px, calc(100% - 364px));
+  bottom: 14px;
+  width: min(528px, calc(100% - 210px));
   z-index: 420;
   background: var(--surface-glass);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border-subtle);
   border-radius: 18px;
-  padding: 10px 13px 10px;
+  padding: 9px 12px 9px;
   box-shadow: var(--shadow-float);
 }
 

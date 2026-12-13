@@ -17,8 +17,9 @@ import {
   HOME_LOCATION,
   GEO_BASEMAP,
   CADENCE_ARCS
-} from './data.js?v=17';
-import { getTransitFromLaPau } from './concierge.js?v=17';
+} from './data.js?v=22';
+import { getTransitFromLaPau } from './concierge.js?v=22';
+import { VETTED_SPOTS, VETTED_CATEGORIES, ACTIVITY_TO_VETTED } from './vetted-spots.js?v=22';
 
 const ORIGIN_LAT = 41.392;
 const ORIGIN_LNG = 2.168;
@@ -431,9 +432,11 @@ export class IllustratedMap {
     this.lastState = null;
 
     this.hitSpots = [];
+    this.hitVetted = [];
     this.hitZoneBadges = [];
     this.hitHome = null;
     this.hoveredSpotId = null;
+    this.hoveredVettedId = null;
     this.hoveredZoneId = null;
 
     this.pointer = {
@@ -499,6 +502,11 @@ export class IllustratedMap {
       size: i % 3 === 0 ? 1.6 : 1.0
     }));
     this.homeWorld = latLngToWorld([HOME_LOCATION.lat, HOME_LOCATION.lng]);
+    this.vettedWorld = VETTED_SPOTS.map(v => {
+      const [wx, wy] = latLngToWorld([v.lat, v.lng]);
+      const cat = VETTED_CATEGORIES.find(c => c.id === v.category) || VETTED_CATEGORIES[0];
+      return { ...v, wx, wy, color: cat.color, emoji: cat.emoji, catLabel: cat.label };
+    });
 
     this._initCanvas();
     this._bindEvents();
@@ -555,8 +563,32 @@ export class IllustratedMap {
     this.needsRender = true;
   }
 
-  setZoom(nextZoom) {
-    this.targetCamera.zoom = clamp(nextZoom, 0.72, 6.5);
+  screenToWorld(sx, sy, cam = this.targetCamera) {
+    const isNarrow = this.width < 600;
+    const baseScale = Math.min(this.width / (isNarrow ? 680 : 1040), this.height / (isNarrow ? 720 : 760)) * cam.zoom;
+    const cx = this.width * 0.5;
+    const cy = this.height * (isNarrow ? 0.48 : 0.455 + (cam.pitch / degToRad(52)) * 0.03);
+    const cosP = Math.max(0.45, Math.cos(cam.pitch));
+    const rx = (sx - cx) / baseScale;
+    const ry = (sy - cy) / (baseScale * cosP);
+    const cosB = Math.cos(cam.bearing);
+    const sinB = Math.sin(cam.bearing);
+    const dx = rx * cosB + ry * sinB;
+    const dy = -rx * sinB + ry * cosB;
+    return [cam.panX + dx, cam.panY + dy];
+  }
+
+  setZoom(nextZoom, anchorX = null, anchorY = null) {
+    const clamped = clamp(nextZoom, 0.70, 16.0);
+    if (anchorX != null && anchorY != null && Math.abs(clamped - this.targetCamera.zoom) > 0.0005) {
+      const before = this.screenToWorld(anchorX, anchorY, this.targetCamera);
+      this.targetCamera.zoom = clamped;
+      const after = this.screenToWorld(anchorX, anchorY, this.targetCamera);
+      this.targetCamera.panX = clamp(this.targetCamera.panX + (before[0] - after[0]), -460, 460);
+      this.targetCamera.panY = clamp(this.targetCamera.panY + (before[1] - after[1]), -440, 440);
+    } else {
+      this.targetCamera.zoom = clamped;
+    }
     this.needsRender = true;
   }
 
@@ -573,7 +605,7 @@ export class IllustratedMap {
     const [wx, wy] = latLngToWorld([lat, lng]);
     this.targetCamera.panX = wx;
     this.targetCamera.panY = wy + (this.is3D ? 10 : 14);
-    this.targetCamera.zoom = clamp(zoomLevel, 0.9, 5.5);
+    this.targetCamera.zoom = clamp(zoomLevel, 0.9, 14.0);
     this.needsRender = true;
   }
 
@@ -710,7 +742,7 @@ export class IllustratedMap {
         this.targetCamera.pitch = nextPitch;
         this.is3D = nextPitch > degToRad(8);
         if (this.callbacks.onCameraChange) {
-          this.callbacks.onCameraChange({ is3D: this.is3D, bearing: this.targetCamera.bearing });
+          this.callbacks.onCameraChange({ is3D: this.is3D, bearing: this.targetCamera.bearing, zoom: this.camera.zoom });
         }
       } else {
         const isNarrow = this.width < 600;
@@ -725,7 +757,7 @@ export class IllustratedMap {
         const dPanY = -u * sinB + v * cosB;
 
         this.targetCamera.panX = clamp(this.pointer.startPanX + dPanX, -460, 460);
-        this.targetCamera.panY = clamp(this.pointer.startPanY + dPanY, -340, 340);
+        this.targetCamera.panY = clamp(this.pointer.startPanY + dPanY, -440, 440);
       }
       this.needsRender = true;
     });
@@ -746,6 +778,14 @@ export class IllustratedMap {
       if (this.hitHome && Math.hypot(mx - this.hitHome.sx, my - this.hitHome.sy) <= 22) {
         if (this.callbacks.onSelectHome) this.callbacks.onSelectHome();
         return;
+      }
+
+      for (let i = this.hitVetted.length - 1; i >= 0; i--) {
+        const hv = this.hitVetted[i];
+        if (Math.hypot(mx - hv.sx, my - hv.sy) <= hv.r + 7) {
+          if (this.callbacks.onSelectVetted) this.callbacks.onSelectVetted(hv.id);
+          return;
+        }
       }
 
       for (let i = this.hitSpots.length - 1; i >= 0; i--) {
@@ -784,9 +824,19 @@ export class IllustratedMap {
       this.callbacks.onClearSelection();
     });
 
+    cv.addEventListener('dblclick', (e) => {
+      const rect = cv.getBoundingClientRect();
+      this.setZoom(this.targetCamera.zoom * 1.75, e.clientX - rect.left, e.clientY - rect.top);
+    });
+
     cv.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.setZoom(this.targetCamera.zoom * (e.deltaY < 0 ? 1.13 : 0.88));
+      const rect = cv.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const speed = e.ctrlKey ? 0.0085 : 0.0022;
+      const factor = Math.exp(-clamp(e.deltaY, -120, 120) * speed);
+      this.setZoom(this.targetCamera.zoom * factor, mx, my);
     }, { passive: false });
   }
 
@@ -795,25 +845,37 @@ export class IllustratedMap {
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
     if (mx < 0 || my < 0 || mx > rect.width || my > rect.height) {
-      if (this.hoveredSpotId || this.hoveredZoneId) {
+      if (this.hoveredSpotId || this.hoveredVettedId || this.hoveredZoneId) {
         this.hoveredSpotId = null;
+        this.hoveredVettedId = null;
         this.hoveredZoneId = null;
         this.needsRender = true;
       }
       return;
     }
 
-    let nextSpot = null;
-    for (let i = this.hitSpots.length - 1; i >= 0; i--) {
-      const h = this.hitSpots[i];
-      if (Math.hypot(mx - h.sx, my - h.sy) <= h.r + 6) {
-        nextSpot = h.id;
+    let nextVetted = null;
+    for (let i = this.hitVetted.length - 1; i >= 0; i--) {
+      const hv = this.hitVetted[i];
+      if (Math.hypot(mx - hv.sx, my - hv.sy) <= hv.r + 6) {
+        nextVetted = hv.id;
         break;
       }
     }
 
+    let nextSpot = null;
+    if (!nextVetted) {
+      for (let i = this.hitSpots.length - 1; i >= 0; i--) {
+        const h = this.hitSpots[i];
+        if (Math.hypot(mx - h.sx, my - h.sy) <= h.r + 6) {
+          nextSpot = h.id;
+          break;
+        }
+      }
+    }
+
     let nextZone = null;
-    if (!nextSpot) {
+    if (!nextSpot && !nextVetted) {
       for (let i = this.hitZoneBadges.length - 1; i >= 0; i--) {
         const b = this.hitZoneBadges[i];
         if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
@@ -824,10 +886,11 @@ export class IllustratedMap {
     }
 
     const overHome = this.hitHome && Math.hypot(mx - this.hitHome.sx, my - this.hitHome.sy) <= 22;
-    if (nextSpot !== this.hoveredSpotId || nextZone !== this.hoveredZoneId) {
+    if (nextSpot !== this.hoveredSpotId || nextVetted !== this.hoveredVettedId || nextZone !== this.hoveredZoneId) {
       this.hoveredSpotId = nextSpot;
+      this.hoveredVettedId = nextVetted;
       this.hoveredZoneId = nextZone;
-      this.canvas.style.cursor = nextSpot || nextZone || overHome ? 'pointer' : 'grab';
+      this.canvas.style.cursor = nextSpot || nextVetted || nextZone || overHome ? 'pointer' : 'grab';
       this.needsRender = true;
     } else if (overHome) {
       this.canvas.style.cursor = 'pointer';
@@ -861,7 +924,7 @@ export class IllustratedMap {
       }
 
       if (moving && this.callbacks.onCameraChange) {
-        this.callbacks.onCameraChange({ is3D: c.pitch > degToRad(12), bearing: c.bearing });
+        this.callbacks.onCameraChange({ is3D: c.pitch > degToRad(12), bearing: c.bearing, zoom: c.zoom });
       }
 
       if (this.lastState) {
@@ -2623,6 +2686,18 @@ export class IllustratedMap {
         { text: 'HORTA', lat: 41.430, lng: 2.160, z: 18, kind: 'barri' },
         { text: 'AV. DIAGONAL', lat: 41.397, lng: 2.166, z: 6, kind: 'geo' },
         { text: 'GRAN VIA', lat: 41.389, lng: 2.169, z: 6, kind: 'geo' }
+      ] : []),
+      ...(this.camera.zoom >= 2.2 ? [
+        { text: 'PASSEIG DE GRÀCIA', lat: 41.3928, lng: 2.1636, z: 7, kind: 'geo' },
+        { text: 'LA RAMBLA', lat: 41.3806, lng: 2.1742, z: 6, kind: 'geo' },
+        { text: 'CARRER DE VERDI', lat: 41.4046, lng: 2.1566, z: 12, kind: 'geo' },
+        { text: 'C/ DEL PARLAMENT', lat: 41.3773, lng: 2.1628, z: 6, kind: 'geo' },
+        { text: 'PASSEIG DEL BORN', lat: 41.3847, lng: 2.1835, z: 6, kind: 'geo' },
+        { text: 'ENRIC GRANADOS', lat: 41.3901, lng: 2.1586, z: 7, kind: 'geo' },
+        { text: 'RAMBLA POBLENOU', lat: 41.4008, lng: 2.2022, z: 6, kind: 'geo' },
+        { text: 'CARRER DE BLAI', lat: 41.3736, lng: 2.1642, z: 6, kind: 'geo' },
+        { text: 'C/ DE MONTCADA', lat: 41.3849, lng: 2.1811, z: 6, kind: 'geo' },
+        { text: 'C/ DE PUJADES', lat: 41.3983, lng: 2.1965, z: 5, kind: 'geo' }
       ] : [])
     ];
 
@@ -2873,6 +2948,80 @@ export class IllustratedMap {
       ctx.restore();
       this.hitSpots.push({ id: spot.id, sx: head.sx, sy: head.sy, r: Math.max(radius, 7) });
     });
+
+    // 15a. Progressive Street-Level Vetted Google Maps Venue Pins (emerge at zoom >= 2.3x, or >= 1.65x when category filtered!)
+    this.hitVetted = [];
+    const showVettedPins = this.camera.zoom >= 2.3 || (isolatingArea && this.camera.zoom >= 1.65);
+    if (showVettedPins) {
+      const allowedVettedCats = new Set();
+      if (isolatingArea) {
+        st.activeAreaTypes.forEach(aId => {
+          (ACTIVITY_TO_VETTED[aId] || []).forEach(c => allowedVettedCats.add(c));
+        });
+      }
+      const pinFade = clamp((this.camera.zoom - (isolatingArea ? 1.55 : 2.15)) * 1.6, 0, 1);
+      const showAllVettedLabels = this.camera.zoom >= 3.6;
+
+      this.vettedWorld.forEach(v => {
+        if (st.selectedVettedVenue && st.selectedVettedVenue.id === v.id) return; // drawn as golden hero star in 15b
+        if (isolatingArea && allowedVettedCats.size && !allowedVettedCats.has(v.category)) return;
+        if (st.selectedZoneId && st.selectedZoneId !== v.zone && this.camera.zoom < 3.2) return;
+
+        const p = this.project(v.wx, v.wy, 10 * is3DAmount + 4);
+        if (p.sx < -30 || p.sx > this.width + 30 || p.sy < -30 || p.sy > this.height + 30) return;
+
+        const isHov = this.hoveredVettedId === v.id;
+        const r = isHov ? 10.5 : (this.camera.zoom >= 4.5 ? 8.8 : 7.4);
+
+        ctx.save();
+        ctx.globalAlpha = isHov ? 1 : pinFade * 0.94;
+        if (isHov) {
+          ctx.fillStyle = rgba(v.color, 0.28);
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, r + 5.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.shadowColor = 'rgba(0,0,0,0.28)';
+        ctx.shadowBlur = 7;
+        ctx.shadowOffsetY = 2;
+        ctx.fillStyle = pal.badgeBg;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = v.color;
+        ctx.lineWidth = isHov ? 2.4 : 1.8;
+        ctx.stroke();
+
+        ctx.font = `${Math.round(r * 1.08)}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(v.emoji, p.sx, p.sy + 0.5);
+
+        if (isHov || showAllVettedLabels) {
+          ctx.font = isHov ? '700 10.5px "Outfit", sans-serif' : '600 9.5px "Outfit", sans-serif';
+          const lbl = v.name;
+          const tw = ctx.measureText(lbl).width + 14;
+          const bh = isHov ? 22 : 17;
+          const bx = p.sx - tw / 2;
+          const by = p.sy - r - bh - 5;
+          const box = { x: bx, y: by, w: tw, h: bh };
+          if (isHov || !placedBoxes.some(b => boxesOverlap(b, box, 2))) {
+            this._drawRoundRect(ctx, bx, by, tw, bh, 7);
+            ctx.fillStyle = pal.badgeBg;
+            ctx.fill();
+            ctx.strokeStyle = v.color;
+            ctx.lineWidth = isHov ? 1.5 : 1.0;
+            ctx.stroke();
+            ctx.fillStyle = pal.badgeText;
+            ctx.fillText(lbl, p.sx, by + bh / 2);
+            placedBoxes.push(box);
+          }
+        }
+        ctx.restore();
+        this.hitVetted.push({ id: v.id, sx: p.sx, sy: p.sy, r: Math.max(r, 8) });
+      });
+    }
 
     // 15b. Selected Vetted Top Venue Golden Beacon (always crisp on top of spot pins!)
     if (st.selectedVettedVenue) {

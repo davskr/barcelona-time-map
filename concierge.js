@@ -10,7 +10,7 @@ import {
   evaluateAreaType,
   getDaylightState,
   formatHour
-} from './data.js?v=17';
+} from './data.js?v=22';
 
 export const WEEKDAYS = [
   { idx: 0, short: 'Mon', full: 'Monday', dayType: 'workweek' },
