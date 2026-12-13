@@ -17,8 +17,8 @@ import {
   HOME_LOCATION,
   GEO_BASEMAP,
   CADENCE_ARCS
-} from './data.js?v=12';
-import { getTransitFromLaPau } from './concierge.js?v=12';
+} from './data.js?v=14';
+import { getTransitFromLaPau } from './concierge.js?v=14';
 
 const ORIGIN_LAT = 41.392;
 const ORIGIN_LNG = 2.168;
@@ -985,7 +985,7 @@ export class IllustratedMap {
 
     const h = b.height * is3DAmount;
     if (is3DAmount > 0.08) {
-      const shPts = oct.map(([x, y]) => this.project(x + sunDirX * h * 0.52, y + sunDirY * h * 0.52, b.baseZ));
+      const shPts = oct.map(([x, y]) => this.project(x + sunDirX * h * 0.58, y + sunDirY * h * 0.58, b.baseZ));
       this._tracePoly(ctx, shPts, true);
       ctx.fillStyle = pal.shadow;
       ctx.fill();
@@ -993,23 +993,50 @@ export class IllustratedMap {
 
     const roofColor = b.kind === 'oldtown' ? pal.blockRoofOld : (b.warmth > 0.5 ? pal.blockRoofB : pal.blockRoofA);
     const wallColor = b.warmth > 0.5 ? pal.blockWallR : pal.blockWallL;
-    this._drawExtrudedPolygon(ctx, oct, b.baseZ, b.baseZ + h, roofColor, wallColor, 'rgba(0,0,0,0.06)', 0.5);
+    const edgeStroke = pal.windowGlow ? 'rgba(255, 255, 255, 0.08)' : 'rgba(120, 88, 62, 0.16)';
+    this._drawExtrudedPolygon(ctx, oct, b.baseZ, b.baseZ + h, roofColor, wallColor, edgeStroke, 0.65);
 
     if (b.kind === 'eixample') {
-      const inner = half * 0.36;
+      // Crisp chamfered parapet inset & recessed courtyard garden (Illa de l'Eixample)
+      const inner = half * 0.40;
       const cPts = [
         [b.wx - inner, b.wy - inner], [b.wx + inner, b.wy - inner],
         [b.wx + inner, b.wy + inner], [b.wx - inner, b.wy + inner]
       ].map(([x, y]) => this.project(x, y, b.baseZ + h));
       this._tracePoly(ctx, cPts, true);
-      ctx.fillStyle = pal.windowGlow ? 'rgba(251, 191, 36, 0.16)' : 'rgba(110, 152, 98, 0.30)';
+      ctx.fillStyle = pal.windowGlow ? 'rgba(15, 23, 42, 0.65)' : 'rgba(96, 138, 86, 0.36)';
       ctx.fill();
+      ctx.strokeStyle = pal.windowGlow ? 'rgba(251, 191, 36, 0.22)' : 'rgba(255, 255, 255, 0.28)';
+      ctx.lineWidth = 0.6;
+      ctx.stroke();
+
+      // Subtle rooftop penthouse/terrace volume on select blocks for richer skyline texture
+      if (b.warmth > 0.68 && this.camera.zoom >= 1.1) {
+        const pW = half * 0.32;
+        const pPts = [
+          [b.wx - half * 0.72, b.wy - pW], [b.wx - half * 0.38, b.wy - pW],
+          [b.wx - half * 0.38, b.wy + pW], [b.wx - half * 0.72, b.wy + pW]
+        ];
+        this._drawExtrudedPolygon(ctx, pPts, b.baseZ + h, b.baseZ + h + 1.2 * is3DAmount, roofColor, wallColor);
+      }
+    } else if (b.kind === 'oldtown' && b.warmth > 0.55) {
+      // Warm pitched terracotta ridge line on medieval Old Town roofs
+      const r1 = this.project(b.wx - half * 0.55, b.wy, b.baseZ + h + 0.8 * is3DAmount);
+      const r2 = this.project(b.wx + half * 0.55, b.wy, b.baseZ + h + 0.8 * is3DAmount);
+      ctx.strokeStyle = pal.windowGlow ? 'rgba(253, 224, 71, 0.14)' : 'rgba(255, 244, 224, 0.35)';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(r1.sx, r1.sy);
+      ctx.lineTo(r2.sx, r2.sy);
+      ctx.stroke();
     }
 
     if (pal.windowGlow && b.hasWindows) {
-      const wp = this.project(b.wx, b.wy, b.baseZ + h * 0.65);
+      const wp1 = this.project(b.wx - half * 0.35, b.wy + half * 0.35, b.baseZ + h * 0.55);
+      const wp2 = this.project(b.wx + half * 0.3, b.wy - half * 0.3, b.baseZ + h * 0.72);
       ctx.fillStyle = pal.windowGlow;
-      ctx.fillRect(wp.sx - 1.3, wp.sy - 1.1, 2.4, 1.8);
+      ctx.fillRect(wp1.sx - 1.1, wp1.sy - 0.9, 2.0, 1.4);
+      ctx.fillRect(wp2.sx - 1.0, wp2.sy - 0.8, 1.8, 1.3);
     }
   }
 
@@ -1048,249 +1075,644 @@ export class IllustratedMap {
     }
   }
 
-  // Hero 3D Architectural Landmarks (richer proportions & recognizable silhouettes)
-  _drawLandmark(ctx, lm, pal, is3DAmount, isNight, labelQueue) {
+  // Hero 3D Architectural Landmarks (true sculptural multi-part miniature models!)
+  _drawLandmark(ctx, lm, pal, is3DAmount, isNight, labelQueue, ts = 0) {
     const base = this.project(lm.wx, lm.wy, lm.baseZ);
-    const sc = clamp(base.scale, 0.65, 2.2);
-    const lift = lm.height * (0.38 + 0.62 * is3DAmount);
+    const sc = clamp(base.scale, 0.65, 2.4);
+    const lift = lm.height * (0.42 + 0.58 * is3DAmount);
     const top = this.project(lm.wx, lm.wy, lm.baseZ + lift);
 
     ctx.save();
+    // Soft grounded ambient occlusion shadow
     ctx.fillStyle = pal.shadow;
     ctx.beginPath();
-    ctx.ellipse(base.sx + 5 * sc, base.sy + 3 * sc, 13 * sc, 7 * sc, 0, 0, Math.PI * 2);
+    ctx.ellipse(base.sx + 5 * sc, base.sy + 3 * sc, 15 * sc, 8 * sc, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (lm.type === 'sagrada') {
-      // Sculpted Sagrada Família Basilica: cruciform nave + 8 facade towers + glowing Star of Mary / Jesus Tower
-      const basePts = [
-        [lm.wx - 12.5, lm.wy - 9.5], [lm.wx + 12.5, lm.wy - 9.5],
-        [lm.wx + 12.5, lm.wy + 9.5], [lm.wx - 12.5, lm.wy + 9.5]
+      // Sagrada Família Basilica: cruciform nave + stepped clerestory + 8 facade towers + 4 Evangelists + central Jesus Spire & Star of Mary
+      const navePts = [
+        [lm.wx - 14.5, lm.wy - 8.5], [lm.wx - 5.5, lm.wy - 8.5], [lm.wx - 5.5, lm.wy - 12.5],
+        [lm.wx + 5.5, lm.wy - 12.5], [lm.wx + 5.5, lm.wy - 8.5], [lm.wx + 14.5, lm.wy - 8.5],
+        [lm.wx + 14.5, lm.wy + 8.5], [lm.wx + 5.5, lm.wy + 8.5], [lm.wx + 5.5, lm.wy + 12.5],
+        [lm.wx - 5.5, lm.wy + 12.5], [lm.wx - 5.5, lm.wy + 8.5], [lm.wx - 14.5, lm.wy + 8.5]
       ];
-      this._drawExtrudedPolygon(ctx, basePts, lm.baseZ, lm.baseZ + lift * 0.42, '#ecd0a5', '#be8e58', 'rgba(110,72,34,0.28)', 0.8);
+      this._drawExtrudedPolygon(ctx, navePts, lm.baseZ, lm.baseZ + lift * 0.34, '#eed3aa', '#b8834d', 'rgba(110,72,34,0.34)', 0.85);
+      // Raised central clerestory roof
+      const clerePts = [
+        [lm.wx - 9.5, lm.wy - 5.2], [lm.wx + 9.5, lm.wy - 5.2],
+        [lm.wx + 9.5, lm.wy + 5.2], [lm.wx - 9.5, lm.wy + 5.2]
+      ];
+      this._drawExtrudedPolygon(ctx, clerePts, lm.baseZ + lift * 0.34, lm.baseZ + lift * 0.48, '#f5dfba', '#c8945e', 'rgba(120,76,34,0.28)', 0.7);
 
       const spires = [
-        { ox: -8.5, oy: -5, h: 0.76, w: 2.6, central: false }, { ox: -4, oy: -5.5, h: 0.82, w: 2.6, central: false },
-        { ox: 4, oy: -5.5, h: 0.82, w: 2.6, central: false }, { ox: 8.5, oy: -5, h: 0.76, w: 2.6, central: false },
-        { ox: -8, oy: 5, h: 0.74, w: 2.6, central: false }, { ox: 8, oy: 5, h: 0.74, w: 2.6, central: false },
-        { ox: 0, oy: 0, h: 1.25, w: 5.0, central: true }
+        // Nativity Facade (4 towers)
+        { ox: -10.5, oy: -6.2, h: 0.80, w: 2.3, kind: 'facade' }, { ox: -5.2, oy: -7.5, h: 0.88, w: 2.4, kind: 'facade' },
+        { ox: 5.2, oy: -7.5, h: 0.88, w: 2.4, kind: 'facade' }, { ox: 10.5, oy: -6.2, h: 0.80, w: 2.3, kind: 'facade' },
+        // Passion Facade (4 towers)
+        { ox: -10.5, oy: 6.2, h: 0.78, w: 2.3, kind: 'facade' }, { ox: -5.2, oy: 7.5, h: 0.86, w: 2.4, kind: 'facade' },
+        { ox: 5.2, oy: 7.5, h: 0.86, w: 2.4, kind: 'facade' }, { ox: 10.5, oy: 6.2, h: 0.78, w: 2.3, kind: 'facade' },
+        // 4 Evangelists around central crossing
+        { ox: -3.8, oy: -3.2, h: 1.04, w: 2.8, kind: 'evang' }, { ox: 3.8, oy: -3.2, h: 1.04, w: 2.8, kind: 'evang' },
+        { ox: -3.8, oy: 3.2, h: 1.02, w: 2.8, kind: 'evang' }, { ox: 3.8, oy: 3.2, h: 1.02, w: 2.8, kind: 'evang' },
+        // Central Tower of Jesus Christ
+        { ox: 0, oy: 0, h: 1.36, w: 4.8, kind: 'central' }
       ].map(sp => ({
         ...sp,
-        sb: this.project(lm.wx + sp.ox, lm.wy + sp.oy, lm.baseZ + lift * 0.36),
+        sb: this.project(lm.wx + sp.ox, lm.wy + sp.oy, lm.baseZ + lift * 0.42),
         st: this.project(lm.wx + sp.ox, lm.wy + sp.oy, lm.baseZ + lift * sp.h)
       })).sort((a, b) => a.sb.depth - b.sb.depth);
+
       spires.forEach(sp => {
-        ctx.fillStyle = sp.central ? (isNight ? '#f6cb8b' : '#e2b173') : (isNight ? '#e4b072' : '#d29c60');
+        const w = sp.w * sc;
+        const grad = ctx.createLinearGradient(sp.sb.sx - w, sp.sb.sy, sp.sb.sx + w, sp.st.sy);
+        if (sp.kind === 'central') {
+          grad.addColorStop(0, isNight ? '#d69754' : '#c68d53');
+          grad.addColorStop(0.55, isNight ? '#fbcf89' : '#eed0a2');
+          grad.addColorStop(1, '#fff2d6');
+        } else {
+          grad.addColorStop(0, isNight ? '#b57b42' : '#bc8650');
+          grad.addColorStop(1, isNight ? '#efc07c' : '#e4be8b');
+        }
+        ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.moveTo(sp.sb.sx - sp.w * sc, sp.sb.sy);
-        ctx.lineTo(sp.st.sx, sp.st.sy);
-        ctx.lineTo(sp.sb.sx + sp.w * sc, sp.sb.sy);
+        ctx.moveTo(sp.sb.sx - w, sp.sb.sy);
+        ctx.quadraticCurveTo(sp.sb.sx - w * 0.48, (sp.sb.sy + sp.st.sy) * 0.5, sp.st.sx, sp.st.sy);
+        ctx.quadraticCurveTo(sp.sb.sx + w * 0.48, (sp.sb.sy + sp.st.sy) * 0.5, sp.sb.sx + w, sp.sb.sy);
         ctx.closePath();
         ctx.fill();
-        ctx.strokeStyle = 'rgba(120, 74, 30, 0.32)';
-        ctx.lineWidth = 0.6;
+        ctx.strokeStyle = 'rgba(110, 66, 24, 0.34)';
+        ctx.lineWidth = 0.55;
         ctx.stroke();
+
+        // Colored ceramic pinnacle dot on tower tip
+        ctx.fillStyle = sp.kind === 'central' ? '#fde047' : (sp.kind === 'evang' ? '#f8fafc' : '#f59e0b');
+        ctx.beginPath();
+        ctx.arc(sp.st.sx, sp.st.sy, (sp.kind === 'central' ? 2.6 : 1.1) * Math.min(1.4, sc), 0, Math.PI * 2);
+        ctx.fill();
       });
-      // Golden sunlit crown star on central spire
-      const crown = this.project(lm.wx, lm.wy, lm.baseZ + lift * 1.27);
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.arc(crown.sx, crown.sy, 2.5 * Math.min(1.4, sc), 0, Math.PI * 2);
-      ctx.fill();
+
+      // Radiant Star of Mary / Golden Cross glow at night
+      const crown = this.project(lm.wx, lm.wy, lm.baseZ + lift * 1.38);
       if (isNight) {
-        const g = ctx.createRadialGradient(crown.sx, crown.sy + 8 * sc, 2, crown.sx, crown.sy + 8 * sc, 28 * sc);
-        g.addColorStop(0, 'rgba(251, 191, 36, 0.56)');
-        g.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        const g = ctx.createRadialGradient(crown.sx, crown.sy + 10 * sc, 2, crown.sx, crown.sy + 10 * sc, 34 * sc);
+        g.addColorStop(0, 'rgba(253, 224, 71, 0.62)');
+        g.addColorStop(0.45, 'rgba(245, 158, 11, 0.24)');
+        g.addColorStop(1, 'rgba(245, 158, 11, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(crown.sx, crown.sy + 8 * sc, 28 * sc, 0, Math.PI * 2);
+        ctx.arc(crown.sx, crown.sy + 10 * sc, 34 * sc, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (lm.type === 'glories') {
-      // Torre Glòries (Agbar) glass dome with horizontal illuminated louver bands
-      const w = 7.4 * sc;
-      const h = Math.max(18 * sc, base.sy - top.sy);
+      // Torre Glòries (Jean Nouvel): sculpted bullet glass silhouette + animated LED louver bands + glossy specular rib
+      const w = 7.8 * sc;
+      const h = Math.max(20 * sc, base.sy - top.sy);
+      const shimmer = 0.5 + 0.5 * Math.sin(ts * 0.0022);
       const grad = ctx.createLinearGradient(base.sx - w, base.sy, base.sx + w, base.sy - h);
       if (isNight) {
-        grad.addColorStop(0, '#ec4899');
-        grad.addColorStop(0.5, '#6366f1');
-        grad.addColorStop(1, '#38bdf8');
+        grad.addColorStop(0, '#be185d');
+        grad.addColorStop(0.32, '#ec4899');
+        grad.addColorStop(0.62, '#4f46e5');
+        grad.addColorStop(0.86, '#0ea5e9');
+        grad.addColorStop(1, '#bae6fd');
       } else {
-        grad.addColorStop(0, '#b95c78');
-        grad.addColorStop(0.45, '#5f87be');
-        grad.addColorStop(1, '#d2ebfb');
+        grad.addColorStop(0, '#9d435f');
+        grad.addColorStop(0.42, '#476ea8');
+        grad.addColorStop(0.78, '#7db3df');
+        grad.addColorStop(1, '#e6f5ff');
       }
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.moveTo(base.sx - w, base.sy);
-      ctx.lineTo(base.sx - w * 0.92, base.sy - h * 0.62);
-      ctx.quadraticCurveTo(base.sx, base.sy - h * 1.18, base.sx + w * 0.92, base.sy - h * 0.62);
+      ctx.lineTo(base.sx - w * 0.94, base.sy - h * 0.58);
+      ctx.bezierCurveTo(base.sx - w * 0.85, base.sy - h * 0.98, base.sx + w * 0.85, base.sy - h * 0.98, base.sx + w * 0.94, base.sy - h * 0.58);
       ctx.lineTo(base.sx + w, base.sy);
       ctx.closePath();
       ctx.fill();
-      // Glass specular highlight + light bands
-      ctx.strokeStyle = isNight ? 'rgba(255,255,255,0.42)' : 'rgba(255,255,255,0.55)';
-      ctx.lineWidth = 0.9;
-      for (let f = 0.25; f <= 0.72; f += 0.16) {
+
+      // Horizontal glass louver rings + pixel LED shimmer at night
+      for (let f = 0.14; f <= 0.82; f += 0.11) {
+        const halfSpan = w * (f > 0.62 ? Math.cos(((f - 0.62) / 0.38) * Math.PI * 0.45) * 0.9 : 0.92);
+        ctx.strokeStyle = isNight
+          ? (f < 0.45 ? `rgba(244, 114, 182, ${0.42 + shimmer * 0.28})` : `rgba(125, 211, 252, ${0.48 + (1 - shimmer) * 0.28})`)
+          : 'rgba(255, 255, 255, 0.48)';
+        ctx.lineWidth = 0.9;
         ctx.beginPath();
-        ctx.moveTo(base.sx - w * 0.8, base.sy - h * f);
-        ctx.lineTo(base.sx + w * 0.8, base.sy - h * f);
+        ctx.moveTo(base.sx - halfSpan, base.sy - h * f);
+        ctx.lineTo(base.sx + halfSpan, base.sy - h * f);
         ctx.stroke();
       }
+      // Curved vertical glass specular highlight
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(base.sx - w * 0.34, base.sy - h * 0.08);
+      ctx.quadraticCurveTo(base.sx - w * 0.38, base.sy - h * 0.56, base.sx - w * 0.12, base.sy - h * 0.90);
+      ctx.stroke();
+      if (isNight) {
+        const g = ctx.createRadialGradient(base.sx, base.sy - h * 0.5, 2, base.sx, base.sy - h * 0.5, 26 * sc);
+        g.addColorStop(0, 'rgba(99, 102, 241, 0.38)');
+        g.addColorStop(1, 'rgba(99, 102, 241, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(base.sx, base.sy - h * 0.5, 26 * sc, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (lm.type === 'hotelW') {
-      // Iconic curved Hotel W sail with glass sheen
-      const h = Math.max(18 * sc, base.sy - top.sy);
-      const grad = ctx.createLinearGradient(base.sx - 8 * sc, base.sy, base.sx + 8 * sc, base.sy - h);
-      grad.addColorStop(0, isNight ? '#0284c7' : '#93c5fd');
-      grad.addColorStop(0.5, isNight ? '#38bdf8' : '#e0f2fe');
+      // Hotel W (Ricardo Bofill): 3D waterfront podium + sweeping silver-blue glass sail with horizontal floorplates
+      const podium = [
+        [lm.wx - 9, lm.wy - 4], [lm.wx + 9, lm.wy - 4],
+        [lm.wx + 9, lm.wy + 4], [lm.wx - 9, lm.wy + 4]
+      ];
+      this._drawExtrudedPolygon(ctx, podium, lm.baseZ, lm.baseZ + lift * 0.18, isNight ? '#1e3a5f' : '#e2e8f0', isNight ? '#0f172a' : '#94a3b8');
+
+      const h = Math.max(20 * sc, base.sy - top.sy);
+      const grad = ctx.createLinearGradient(base.sx - 9 * sc, base.sy, base.sx + 9 * sc, base.sy - h);
+      grad.addColorStop(0, isNight ? '#0369a1' : '#7dd3fc');
+      grad.addColorStop(0.45, isNight ? '#38bdf8' : '#e0f2fe');
       grad.addColorStop(1, '#ffffff');
       ctx.fillStyle = grad;
-      ctx.strokeStyle = isNight ? '#7dd3fc' : '#2563eb';
+      ctx.strokeStyle = isNight ? '#bae6fd' : '#0284c7';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(base.sx - 7 * sc, base.sy);
-      ctx.quadraticCurveTo(base.sx - 10 * sc, base.sy - h * 0.58, base.sx + 2 * sc, base.sy - h);
-      ctx.quadraticCurveTo(base.sx + 11 * sc, base.sy - h * 0.42, base.sx + 7 * sc, base.sy);
+      ctx.moveTo(base.sx - 7.5 * sc, base.sy - 2 * sc);
+      ctx.quadraticCurveTo(base.sx - 11.5 * sc, base.sy - h * 0.58, base.sx + 2.5 * sc, base.sy - h);
+      ctx.quadraticCurveTo(base.sx + 10.5 * sc, base.sy - h * 0.44, base.sx + 7.2 * sc, base.sy - 2 * sc);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+
+      // Floorplate glass mullions across the sail
+      ctx.strokeStyle = isNight ? 'rgba(255,255,255,0.42)' : 'rgba(2, 132, 199, 0.28)';
+      ctx.lineWidth = 0.7;
+      for (let f = 0.22; f <= 0.80; f += 0.14) {
+        const yF = base.sy - h * f;
+        ctx.beginPath();
+        ctx.moveTo(base.sx - (7.2 - f * 4.5) * sc, yF);
+        ctx.lineTo(base.sx + (7.0 - f * 3.2) * sc, yF);
+        ctx.stroke();
+      }
+      // Illuminated 26th-floor NOXE crown bar
+      if (isNight) {
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(base.sx + 1.8 * sc, base.sy - h * 0.88, 2.0 * sc, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (lm.type === 'tibidabo') {
-      // Tibidabo Neo-Gothic Basilica + Ferris Wheel + Collserola Needle Tower
-      const pPts = [
-        [lm.wx - 9.5, lm.wy - 6], [lm.wx + 9.5, lm.wy - 6],
-        [lm.wx + 9.5, lm.wy + 6], [lm.wx - 9.5, lm.wy + 6]
+      // Tibidabo Summit: Neo-Gothic Crypt + Upper Basilica + 4 corner turrets + golden statue + rotating Ferris Wheel + Collserola Tower
+      const cryptPts = [
+        [lm.wx - 11, lm.wy - 7], [lm.wx + 11, lm.wy - 7],
+        [lm.wx + 11, lm.wy + 7], [lm.wx - 11, lm.wy + 7]
       ];
-      this._drawExtrudedPolygon(ctx, pPts, lm.baseZ, lm.baseZ + lift * 0.36, '#f8f3ea', '#cdc3ae');
-      const spireTop = this.project(lm.wx, lm.wy, lm.baseZ + lift * 0.92);
-      const spireBase = this.project(lm.wx, lm.wy, lm.baseZ + lift * 0.36);
-      ctx.fillStyle = '#eee6d6';
+      this._drawExtrudedPolygon(ctx, cryptPts, lm.baseZ, lm.baseZ + lift * 0.24, '#e7decb', '#b5a890', 'rgba(90,78,60,0.3)', 0.7);
+      const upperPts = [
+        [lm.wx - 7.5, lm.wy - 4.8], [lm.wx + 7.5, lm.wy - 4.8],
+        [lm.wx + 7.5, lm.wy + 4.8], [lm.wx - 7.5, lm.wy + 4.8]
+      ];
+      this._drawExtrudedPolygon(ctx, upperPts, lm.baseZ + lift * 0.24, lm.baseZ + lift * 0.46, '#f8f3ea', '#cdc3ae', 'rgba(90,78,60,0.28)', 0.7);
+
+      // 4 Corner Turrets + Central Gothic Spire
+      const turrets = [
+        { ox: -6.5, oy: -4, h: 0.64, w: 1.6 }, { ox: 6.5, oy: -4, h: 0.64, w: 1.6 },
+        { ox: -6.5, oy: 4, h: 0.64, w: 1.6 }, { ox: 6.5, oy: 4, h: 0.64, w: 1.6 },
+        { ox: 0, oy: 0, h: 0.98, w: 4.2 }
+      ].map(t => ({
+        ...t,
+        b: this.project(lm.wx + t.ox, lm.wy + t.oy, lm.baseZ + lift * 0.44),
+        p: this.project(lm.wx + t.ox, lm.wy + t.oy, lm.baseZ + lift * t.h)
+      })).sort((a, b) => a.b.depth - b.b.depth);
+      turrets.forEach(t => {
+        ctx.fillStyle = '#f2eadc';
+        ctx.beginPath();
+        ctx.moveTo(t.b.sx - t.w * sc, t.b.sy);
+        ctx.lineTo(t.p.sx, t.p.sy);
+        ctx.lineTo(t.b.sx + t.w * sc, t.b.sy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(100,88,72,0.35)';
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+      });
+      const statue = this.project(lm.wx, lm.wy, lm.baseZ + lift * 1.01);
+      ctx.fillStyle = '#fbbf24';
       ctx.beginPath();
-      ctx.moveTo(spireBase.sx - 4.8 * sc, spireBase.sy);
-      ctx.lineTo(spireTop.sx, spireTop.sy);
-      ctx.lineTo(spireBase.sx + 4.8 * sc, spireBase.sy);
-      ctx.closePath();
+      ctx.arc(statue.sx, statue.sy, 2.0 * sc, 0, Math.PI * 2);
       ctx.fill();
 
-      // Tiny Tibidabo Ferris Wheel next to Basilica
-      const fw = this.project(lm.wx + 12, lm.wy + 2, lm.baseZ + lift * 0.32);
-      ctx.strokeStyle = isNight ? '#fbbf24' : '#e11d48';
-      ctx.lineWidth = 1.3;
+      // Rotating Tibidabo Giradabo Ferris Wheel (spokes + glowing cabins!)
+      const fw = this.project(lm.wx + 14, lm.wy + 2, lm.baseZ + lift * 0.34);
+      const fwBase = this.project(lm.wx + 14, lm.wy + 2, lm.baseZ);
+      const fwR = 5.6 * sc;
+      ctx.strokeStyle = isNight ? '#cbd5e1' : '#64748b';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(fw.sx, fw.sy, 5.2 * sc, 0, Math.PI * 2);
+      ctx.moveTo(fwBase.sx - 3 * sc, fwBase.sy);
+      ctx.lineTo(fw.sx, fw.sy);
+      ctx.lineTo(fwBase.sx + 3 * sc, fwBase.sy);
       ctx.stroke();
 
-      // Collserola Communications Tower needle
-      const nB = this.project(lm.wx - 15, lm.wy - 4, lm.baseZ);
-      const nT = this.project(lm.wx - 15, lm.wy - 4, lm.baseZ + lift * 1.24);
-      ctx.strokeStyle = isNight ? 'rgba(226, 232, 240, 0.85)' : '#64748b';
-      ctx.lineWidth = 1.7;
+      ctx.strokeStyle = isNight ? '#fbbf24' : '#e11d48';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(fw.sx, fw.sy, fwR, 0, Math.PI * 2);
+      ctx.stroke();
+      const rot = ts * 0.00055;
+      for (let i = 0; i < 6; i++) {
+        const ang = rot + (i * Math.PI) / 3;
+        const cx = fw.sx + Math.cos(ang) * fwR;
+        const cy = fw.sy + Math.sin(ang) * fwR;
+        ctx.strokeStyle = isNight ? 'rgba(251,191,36,0.45)' : 'rgba(225,29,72,0.38)';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(fw.sx, fw.sy);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.fillStyle = isNight ? '#fef08a' : '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 1.15 * sc, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Norman Foster's Torre de Collserola (white needle + triangular mid-pod + blinking red strobe)
+      const nB = this.project(lm.wx - 17, lm.wy - 4, lm.baseZ);
+      const nMid = this.project(lm.wx - 17, lm.wy - 4, lm.baseZ + lift * 0.68);
+      const nT = this.project(lm.wx - 17, lm.wy - 4, lm.baseZ + lift * 1.32);
+      ctx.strokeStyle = isNight ? 'rgba(241, 245, 249, 0.92)' : '#64748b';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(nB.sx, nB.sy);
       ctx.lineTo(nT.sx, nT.sy);
       ctx.stroke();
-      ctx.fillStyle = '#ef4444';
+      // Tri-lobe observation pod
+      ctx.fillStyle = isNight ? '#e2e8f0' : '#f8fafc';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 0.8;
       ctx.beginPath();
-      ctx.arc(nT.sx, nT.sy, 2.5, 0, Math.PI * 2);
+      ctx.ellipse(nMid.sx, nMid.sy, 4.6 * sc, 2.2 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Blinking aviation beacon
+      const blink = 0.45 + 0.55 * Math.sin(ts * 0.005);
+      ctx.fillStyle = `rgba(239, 68, 68, ${blink})`;
+      ctx.beginPath();
+      ctx.arc(nT.sx, nT.sy, 2.6, 0, Math.PI * 2);
       ctx.fill();
     } else if (lm.type === 'mnac') {
-      // Grand MNAC Palace + Central Dome + Magic Fountain Pool below
-      const pts = [
-        [lm.wx - 13, lm.wy - 6.5], [lm.wx + 13, lm.wy - 6.5],
-        [lm.wx + 13, lm.wy + 6.5], [lm.wx - 13, lm.wy + 6.5]
+      // Grand MNAC Palace: stepped neoclassical wings + central ribbed dome + 4 corner towers + animated Magic Fountain
+      const leftWing = [
+        [lm.wx - 15, lm.wy - 5.5], [lm.wx - 4, lm.wy - 5.5],
+        [lm.wx - 4, lm.wy + 6], [lm.wx - 15, lm.wy + 6]
       ];
-      this._drawExtrudedPolygon(ctx, pts, lm.baseZ, lm.baseZ + lift * 0.65, '#ece2d0', '#b5a287');
-      const dome = this.project(lm.wx, lm.wy, lm.baseZ + lift * 0.68);
-      ctx.fillStyle = '#d4c3aa';
+      const rightWing = [
+        [lm.wx + 4, lm.wy - 5.5], [lm.wx + 15, lm.wy - 5.5],
+        [lm.wx + 15, lm.wy + 6], [lm.wx + 4, lm.wy + 6]
+      ];
+      const centerHall = [
+        [lm.wx - 6.5, lm.wy - 7], [lm.wx + 6.5, lm.wy - 7],
+        [lm.wx + 6.5, lm.wy + 7], [lm.wx - 6.5, lm.wy + 7]
+      ];
+      this._drawExtrudedPolygon(ctx, leftWing, lm.baseZ, lm.baseZ + lift * 0.55, '#ece2d0', '#b5a287', 'rgba(110,92,68,0.28)', 0.7);
+      this._drawExtrudedPolygon(ctx, rightWing, lm.baseZ, lm.baseZ + lift * 0.55, '#ece2d0', '#b5a287', 'rgba(110,92,68,0.28)', 0.7);
+      this._drawExtrudedPolygon(ctx, centerHall, lm.baseZ, lm.baseZ + lift * 0.72, '#f5eee0', '#c4b196', 'rgba(110,92,68,0.3)', 0.8);
+
+      // Grand central ribbed dome
+      const dome = this.project(lm.wx, lm.wy, lm.baseZ + lift * 0.72);
+      ctx.fillStyle = isNight ? '#e8d7bc' : '#d8c5a8';
+      ctx.strokeStyle = 'rgba(110, 92, 68, 0.45)';
+      ctx.lineWidth = 0.9;
       ctx.beginPath();
-      ctx.arc(dome.sx, dome.sy, 6.2 * sc, Math.PI, 0);
+      ctx.arc(dome.sx, dome.sy, 6.8 * sc, Math.PI, 0);
+      ctx.closePath();
       ctx.fill();
-      // Magic Fountain glowing turquoise pool down the grand axis
-      const fnt = this.project(lm.wx - 5, lm.wy - 12, lm.baseZ * 0.45);
-      ctx.fillStyle = isNight ? 'rgba(56, 189, 248, 0.85)' : 'rgba(56, 189, 248, 0.65)';
+      ctx.stroke();
+
+      // Magic Fountain animated turquoise/violet glow rings down the grand axis
+      const fnt = this.project(lm.wx - 5, lm.wy - 14, lm.baseZ * 0.42);
+      const fPulse = 0.5 + 0.5 * Math.sin(ts * 0.004);
+      ctx.fillStyle = isNight ? `rgba(56, 189, 248, ${0.55 + fPulse * 0.35})` : 'rgba(56, 189, 248, 0.7)';
       ctx.beginPath();
-      ctx.ellipse(fnt.sx, fnt.sy, 5.5 * sc, 3.2 * sc, 0, 0, Math.PI * 2);
+      ctx.ellipse(fnt.sx, fnt.sy, 6.4 * sc, 3.6 * sc, 0, 0, Math.PI * 2);
       ctx.fill();
+      if (isNight) {
+        ctx.strokeStyle = `rgba(192, 132, 252, ${0.4 + fPulse * 0.45})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(fnt.sx, fnt.sy, (6.4 + fPulse * 3.2) * sc, (3.6 + fPulse * 1.8) * sc, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (lm.type === 'castle') {
-      const pts = [
-        [lm.wx - 9.5, lm.wy - 6.5], [lm.wx + 9.5, lm.wy - 6.5],
-        [lm.wx + 9.5, lm.wy + 6.5], [lm.wx - 9.5, lm.wy + 6.5]
+      // Authentic 4-pointed Star-Fortress Bastion of Castell de Montjuïc + central courtyard & watchtower
+      const star = [
+        [lm.wx - 12, lm.wy - 8.5], [lm.wx - 3.5, lm.wy - 5.5], [lm.wx, lm.wy - 10], [lm.wx + 3.5, lm.wy - 5.5],
+        [lm.wx + 12, lm.wy - 8.5], [lm.wx + 7.5, lm.wy], [lm.wx + 12, lm.wy + 8.5], [lm.wx + 3.5, lm.wy + 5.5],
+        [lm.wx, lm.wy + 10], [lm.wx - 3.5, lm.wy + 5.5], [lm.wx - 12, lm.wy + 8.5], [lm.wx - 7.5, lm.wy]
       ];
-      this._drawExtrudedPolygon(ctx, pts, lm.baseZ, lm.baseZ + lift * 0.68, '#d4bfa0', '#9f8b70');
+      this._drawExtrudedPolygon(ctx, star, lm.baseZ, lm.baseZ + lift * 0.62, '#d8c5a6', '#9a8467', 'rgba(80,66,48,0.4)', 0.8);
+      const court = [
+        [lm.wx - 4.5, lm.wy - 3.5], [lm.wx + 4.5, lm.wy - 3.5],
+        [lm.wx + 4.5, lm.wy + 3.5], [lm.wx - 4.5, lm.wy + 3.5]
+      ].map(([x, y]) => this.project(x, y, lm.baseZ + lift * 0.63));
+      this._tracePoly(ctx, court, true);
+      ctx.fillStyle = isNight ? '#334155' : '#a8967d';
+      ctx.fill();
+      // Watchtower turret
+      const wt = [
+        [lm.wx - 2.2, lm.wy - 2.2], [lm.wx + 2.2, lm.wy - 2.2],
+        [lm.wx + 2.2, lm.wy + 2.2], [lm.wx - 2.2, lm.wy + 2.2]
+      ];
+      this._drawExtrudedPolygon(ctx, wt, lm.baseZ + lift * 0.62, lm.baseZ + lift * 0.98, '#eadcc4', '#b09a7c');
     } else if (lm.type === 'twins') {
-      // Port Olímpic Twin Towers (Hotel Arts + Torre Mapfre) projected at true 3D world offsets so they orbit cleanly!
+      // Port Olímpic Twin Towers (Hotel Arts steel diagrid + Torre Mapfre dark glass + Frank Gehry's golden Peix sculpture!)
       const tA = [
-        [lm.wx - 10, lm.wy - 3.5], [lm.wx - 3, lm.wy - 3.5],
-        [lm.wx - 3, lm.wy + 3.5], [lm.wx - 10, lm.wy + 3.5]
+        [lm.wx - 11, lm.wy - 3.8], [lm.wx - 3.2, lm.wy - 3.8],
+        [lm.wx - 3.2, lm.wy + 3.8], [lm.wx - 11, lm.wy + 3.8]
       ];
       const tB = [
-        [lm.wx + 3, lm.wy - 3.5], [lm.wx + 10, lm.wy - 3.5],
-        [lm.wx + 10, lm.wy + 3.5], [lm.wx + 3, lm.wy + 3.5]
+        [lm.wx + 3.2, lm.wy - 3.8], [lm.wx + 11, lm.wy - 3.8],
+        [lm.wx + 11, lm.wy + 3.8], [lm.wx + 3.2, lm.wy + 3.8]
       ];
       const towers = [
-        { pts: tA, depth: this.project(lm.wx - 6.5, lm.wy, lm.baseZ).depth, topC: isNight ? '#38bdf8' : '#e2e8f0', sideC: isNight ? '#0284c7' : '#94a3b8', h: lift },
-        { pts: tB, depth: this.project(lm.wx + 6.5, lm.wy, lm.baseZ).depth, topC: isNight ? '#818cf8' : '#64748b', sideC: isNight ? '#4f46e5' : '#475569', h: lift * 0.96 }
+        { id: 'arts', pts: tA, cx: lm.wx - 7.1, depth: this.project(lm.wx - 7.1, lm.wy, lm.baseZ).depth, topC: isNight ? '#38bdf8' : '#e2e8f0', sideC: isNight ? '#0369a1' : '#94a3b8', h: lift },
+        { id: 'mapfre', pts: tB, cx: lm.wx + 7.1, depth: this.project(lm.wx + 7.1, lm.wy, lm.baseZ).depth, topC: isNight ? '#6366f1' : '#64748b', sideC: isNight ? '#312e81' : '#334155', h: lift * 0.96 }
       ].sort((a, b) => a.depth - b.depth);
       towers.forEach(tw => {
-        this._drawExtrudedPolygon(ctx, tw.pts, lm.baseZ, lm.baseZ + tw.h, tw.topC, tw.sideC, 'rgba(255,255,255,0.28)', 0.8);
+        this._drawExtrudedPolygon(ctx, tw.pts, lm.baseZ, lm.baseZ + tw.h, tw.topC, tw.sideC, 'rgba(255,255,255,0.42)', 0.9);
+        // Hotel Arts white exoskeleton truss ribs
+        if (tw.id === 'arts' && is3DAmount > 0.1) {
+          const bL = this.project(lm.wx - 11, lm.wy + 3.8, lm.baseZ);
+          const bR = this.project(lm.wx - 3.2, lm.wy + 3.8, lm.baseZ);
+          const tL = this.project(lm.wx - 11, lm.wy + 3.8, lm.baseZ + tw.h);
+          const tR = this.project(lm.wx - 3.2, lm.wy + 3.8, lm.baseZ + tw.h);
+          ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(bL.sx, bL.sy); ctx.lineTo(tR.sx, tR.sy);
+          ctx.moveTo(bR.sx, bR.sy); ctx.lineTo(tL.sx, tL.sy);
+          ctx.stroke();
+        }
       });
-    } else if (lm.type === 'calatrava') {
-      const h = Math.max(16 * sc, base.sy - top.sy);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.6 * Math.min(1.4, sc);
+      // Frank Gehry's shimmering Golden Fish (Peix Olímpic) beside Hotel Arts
+      const peix = this.project(lm.wx - 16, lm.wy + 4, lm.baseZ + 5 * is3DAmount);
+      const gleam = 0.72 + 0.28 * Math.sin(ts * 0.003);
+      ctx.fillStyle = `rgba(245, 158, 11, ${gleam})`;
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 0.8;
       ctx.beginPath();
-      ctx.moveTo(base.sx, base.sy);
-      ctx.lineTo(base.sx + 7.5 * sc, base.sy - h);
+      ctx.ellipse(peix.sx, peix.sy, 6.2 * sc, 2.7 * sc, -0.25, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
+    } else if (lm.type === 'calatrava') {
+      // Torre Calatrava: circular stepped plinth + angled white communication needle + crescent dish
+      const h = Math.max(18 * sc, base.sy - top.sy);
+      ctx.fillStyle = isNight ? '#334155' : '#e2e8f0';
       ctx.beginPath();
-      ctx.arc(base.sx + 2.5 * sc, base.sy - h * 0.44, 4.8 * sc, -0.4, 2.2);
+      ctx.ellipse(base.sx, base.sy, 6.5 * sc, 3.6 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.8 * Math.min(1.4, sc);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(base.sx - 1 * sc, base.sy);
+      ctx.lineTo(base.sx + 8.5 * sc, base.sy - h);
+      ctx.stroke();
+      ctx.lineWidth = 2.0 * Math.min(1.4, sc);
+      ctx.beginPath();
+      ctx.arc(base.sx + 2.8 * sc, base.sy - h * 0.44, 5.4 * sc, -0.45, 2.25);
       ctx.stroke();
     } else if (lm.type === 'cathedral') {
-      const h = Math.max(14 * sc, base.sy - top.sy);
-      ctx.fillStyle = '#e0ceaf';
-      ctx.fillRect(base.sx - 6.5 * sc, base.sy - h * 0.55, 13 * sc, h * 0.55);
-      ctx.beginPath();
-      ctx.moveTo(base.sx - 4.2 * sc, base.sy - h * 0.55);
-      ctx.lineTo(base.sx, base.sy - h);
-      ctx.lineTo(base.sx + 4.2 * sc, base.sy - h * 0.55);
-      ctx.closePath();
-      ctx.fill();
+      // Barcelona Cathedral: 3D extruded Gothic nave + cloister courtyard + twin front spires + central cimbori
+      const nave = [
+        [lm.wx - 9.5, lm.wy - 5.5], [lm.wx + 9.5, lm.wy - 5.5],
+        [lm.wx + 9.5, lm.wy + 5.5], [lm.wx - 9.5, lm.wy + 5.5]
+      ];
+      this._drawExtrudedPolygon(ctx, nave, lm.baseZ, lm.baseZ + lift * 0.48, '#e3d2b5', '#b59d7a', 'rgba(90,72,48,0.34)', 0.75);
+      const spires = [
+        { ox: -6, oy: -3, h: 0.92, w: 2.2 },
+        { ox: -6, oy: 3, h: 0.92, w: 2.2 },
+        { ox: 1, oy: 0, h: 1.12, w: 3.1 }
+      ].map(s => ({
+        ...s,
+        b: this.project(lm.wx + s.ox, lm.wy + s.oy, lm.baseZ + lift * 0.46),
+        t: this.project(lm.wx + s.ox, lm.wy + s.oy, lm.baseZ + lift * s.h)
+      })).sort((a, b) => a.b.depth - b.b.depth);
+      spires.forEach(s => {
+        ctx.fillStyle = '#eadcc4';
+        ctx.beginPath();
+        ctx.moveTo(s.b.sx - s.w * sc, s.b.sy);
+        ctx.lineTo(s.t.sx, s.t.sy);
+        ctx.lineTo(s.b.sx + s.w * sc, s.b.sy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(100,80,52,0.35)';
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+      });
     } else if (lm.type === 'arc') {
-      const h = Math.max(10 * sc, base.sy - top.sy);
-      ctx.fillStyle = '#cf6d4f';
-      ctx.fillRect(base.sx - 7 * sc, base.sy - h, 14 * sc, h);
-      ctx.fillStyle = pal.land;
-      ctx.beginPath();
-      ctx.arc(base.sx, base.sy, 3.6 * sc, Math.PI, 0);
-      ctx.fill();
+      // Arc de Triomf: 3D Neo-Mudéjar red-brick pillars + upper stone frieze + horseshoe arch cutout
+      const leftP = [
+        [lm.wx - 7.5, lm.wy - 2.5], [lm.wx - 2.4, lm.wy - 2.5],
+        [lm.wx - 2.4, lm.wy + 2.5], [lm.wx - 7.5, lm.wy + 2.5]
+      ];
+      const rightP = [
+        [lm.wx + 2.4, lm.wy - 2.5], [lm.wx + 7.5, lm.wy - 2.5],
+        [lm.wx + 7.5, lm.wy + 2.5], [lm.wx + 2.4, lm.wy + 2.5]
+      ];
+      const lintel = [
+        [lm.wx - 8, lm.wy - 2.8], [lm.wx + 8, lm.wy - 2.8],
+        [lm.wx + 8, lm.wy + 2.8], [lm.wx - 8, lm.wy + 2.8]
+      ];
+      this._drawExtrudedPolygon(ctx, leftP, lm.baseZ, lm.baseZ + lift * 0.72, '#cf6d4f', '#9c4b34');
+      this._drawExtrudedPolygon(ctx, rightP, lm.baseZ, lm.baseZ + lift * 0.72, '#cf6d4f', '#9c4b34');
+      this._drawExtrudedPolygon(ctx, lintel, lm.baseZ + lift * 0.68, lm.baseZ + lift, '#df8262', '#a8523a', 'rgba(255,240,220,0.35)', 0.75);
     } else if (lm.type === 'forum') {
-      const h = Math.max(9 * sc, base.sy - top.sy);
-      ctx.fillStyle = isNight ? '#0ea5e9' : '#38bdf8';
-      ctx.beginPath();
-      ctx.moveTo(base.sx - 11 * sc, base.sy - h * 0.4);
-      ctx.lineTo(base.sx + 11 * sc, base.sy - h);
-      ctx.lineTo(base.sx + 13 * sc, base.sy - h * 0.7);
-      ctx.lineTo(base.sx - 9 * sc, base.sy - h * 0.1);
-      ctx.closePath();
+      // Fòrum Photovoltaic Solar Pergola: 4 concrete piers supporting tilted blue solar grid deck
+      const pillars = [
+        [-8, -5], [8, -5], [-8, 5], [8, 5]
+      ];
+      ctx.strokeStyle = isNight ? '#94a3b8' : '#64748b';
+      ctx.lineWidth = 1.6;
+      pillars.forEach(([ox, oy]) => {
+        const pb = this.project(lm.wx + ox, lm.wy + oy, lm.baseZ);
+        const pt = this.project(lm.wx + ox, lm.wy + oy, lm.baseZ + lift * (oy < 0 ? 0.95 : 0.45));
+        ctx.beginPath();
+        ctx.moveTo(pb.sx, pb.sy);
+        ctx.lineTo(pt.sx, pt.sy);
+        ctx.stroke();
+      });
+      const deckPts = [
+        this.project(lm.wx - 11, lm.wy - 7, lm.baseZ + lift * 1.05),
+        this.project(lm.wx + 11, lm.wy - 7, lm.baseZ + lift * 1.05),
+        this.project(lm.wx + 11, lm.wy + 7, lm.baseZ + lift * 0.42),
+        this.project(lm.wx - 11, lm.wy + 7, lm.baseZ + lift * 0.42)
+      ];
+      this._tracePoly(ctx, deckPts, true);
+      ctx.fillStyle = isNight ? '#0284c7' : '#38bdf8';
       ctx.fill();
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
     } else if (lm.type === 'espanya') {
-      const h = Math.max(11 * sc, base.sy - top.sy);
-      ctx.fillStyle = '#cf7857';
-      ctx.fillRect(base.sx - 6.5 * sc, base.sy - h, 3.2 * sc, h);
-      ctx.fillRect(base.sx + 3.2 * sc, base.sy - h, 3.2 * sc, h);
+      // Plaça Espanya Venetian Towers: 3D twin terracotta campaniles + pyramid roofs + roundabout fountain
+      const t1 = [
+        [lm.wx - 9.5, lm.wy - 2.4], [lm.wx - 4.8, lm.wy - 2.4],
+        [lm.wx - 4.8, lm.wy + 2.4], [lm.wx - 9.5, lm.wy + 2.4]
+      ];
+      const t2 = [
+        [lm.wx + 4.8, lm.wy - 2.4], [lm.wx + 9.5, lm.wy - 2.4],
+        [lm.wx + 9.5, lm.wy + 2.4], [lm.wx + 4.8, lm.wy + 2.4]
+      ];
+      this._drawExtrudedPolygon(ctx, t1, lm.baseZ, lm.baseZ + lift * 0.85, '#e08b6a', '#a85a3e');
+      this._drawExtrudedPolygon(ctx, t2, lm.baseZ, lm.baseZ + lift * 0.85, '#e08b6a', '#a85a3e');
+      [-7.15, 7.15].forEach(ox => {
+        const tb = this.project(lm.wx + ox, lm.wy, lm.baseZ + lift * 0.85);
+        const tt = this.project(lm.wx + ox, lm.wy, lm.baseZ + lift * 1.12);
+        ctx.fillStyle = '#c86a4a';
+        ctx.beginPath();
+        ctx.moveTo(tb.sx - 3 * sc, tb.sy);
+        ctx.lineTo(tt.sx, tt.sy);
+        ctx.lineTo(tb.sx + 3 * sc, tb.sy);
+        ctx.closePath();
+        ctx.fill();
+      });
     } else if (lm.type === 'stadium' || lm.type === 'olympic') {
-      const rx = lm.type === 'olympic' ? 9.5 * sc : 12.5 * sc;
-      const ry = lm.type === 'olympic' ? 5.8 * sc : 7.8 * sc;
-      ctx.fillStyle = lm.type === 'olympic' ? '#ddd0bb' : (isNight ? '#334155' : '#cbd5e1');
-      ctx.strokeStyle = isNight ? '#38bdf8' : '#64748b';
-      ctx.lineWidth = 1.5;
+      // 3D Multi-Tiered Stadium Bowl (Spotify Camp Nou & Estadi Olímpic) with floodlight rim & marked pitch
+      const rx = lm.type === 'olympic' ? 11.5 * sc : 15 * sc;
+      const ry = lm.type === 'olympic' ? 6.8 * sc : 9.2 * sc;
+      const elev = 5.5 * sc * is3DAmount;
+      // Outer extruded bowl wall
+      ctx.fillStyle = lm.type === 'olympic' ? '#b8a890' : (isNight ? '#1e293b' : '#94a3b8');
       ctx.beginPath();
-      ctx.ellipse(base.sx, base.sy - 4 * sc * is3DAmount, rx, ry, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(base.sx, base.sy, rx, ry, -0.28, 0, Math.PI * 2);
+      ctx.fill();
+      // Upper roof canopy ring
+      ctx.fillStyle = lm.type === 'olympic' ? '#e6dac6' : (isNight ? '#334155' : '#e2e8f0');
+      ctx.strokeStyle = isNight ? '#38bdf8' : '#64748b';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(base.sx, base.sy - elev, rx, ry, -0.28, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      // Inner tiered seating bowl
+      ctx.fillStyle = lm.type === 'olympic' ? '#c7b8a0' : '#1e3a8a';
+      ctx.beginPath();
+      ctx.ellipse(base.sx, base.sy - elev * 0.82, rx * 0.78, ry * 0.75, -0.28, 0, Math.PI * 2);
+      ctx.fill();
+      // Emerald football pitch + center circle
       ctx.fillStyle = '#10b981';
       ctx.beginPath();
-      ctx.ellipse(base.sx, base.sy - 4 * sc * is3DAmount, rx * 0.55, ry * 0.52, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(base.sx, base.sy - elev * 0.55, rx * 0.52, ry * 0.48, -0.28, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      ctx.arc(base.sx, base.sy - elev * 0.55, rx * 0.11, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (lm.type === 'casabatllo') {
+      // Casa Batlló: pastel modernist facade + undulating iridescent rainbow dragon-back roof
+      const body = [
+        [lm.wx - 6.5, lm.wy - 4.2], [lm.wx + 6.5, lm.wy - 4.2],
+        [lm.wx + 6.5, lm.wy + 4.2], [lm.wx - 6.5, lm.wy + 4.2]
+      ];
+      this._drawExtrudedPolygon(ctx, body, lm.baseZ, lm.baseZ + lift * 0.78, '#bae6fd', '#7dd3fc', 'rgba(255,255,255,0.45)', 0.8);
+      const rL = this.project(lm.wx - 6.5, lm.wy, lm.baseZ + lift * 0.85);
+      const rC = this.project(lm.wx, lm.wy, lm.baseZ + lift * 1.15);
+      const rR = this.project(lm.wx + 6.5, lm.wy, lm.baseZ + lift * 0.85);
+      const rGrad = ctx.createLinearGradient(rL.sx, rL.sy, rR.sx, rR.sy);
+      rGrad.addColorStop(0, '#38bdf8');
+      rGrad.addColorStop(0.5, '#34d399');
+      rGrad.addColorStop(1, '#f59e0b');
+      ctx.strokeStyle = rGrad;
+      ctx.lineWidth = 3.2 * Math.min(1.4, sc);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(rL.sx, rL.sy);
+      ctx.quadraticCurveTo(rC.sx, rC.sy, rR.sx, rR.sy);
+      ctx.stroke();
+    } else if (lm.type === 'pedrera') {
+      // La Pedrera (Casa Milà): sculpted wavy limestone block + twin courtyards + warrior chimneys
+      const wave = [
+        [lm.wx - 7.5, lm.wy - 5], [lm.wx, lm.wy - 6.8], [lm.wx + 7.5, lm.wy - 5],
+        [lm.wx + 8.5, lm.wy], [lm.wx + 7.5, lm.wy + 5], [lm.wx, lm.wy + 6.8],
+        [lm.wx - 7.5, lm.wy + 5], [lm.wx - 8.5, lm.wy]
+      ];
+      this._drawExtrudedPolygon(ctx, wave, lm.baseZ, lm.baseZ + lift * 0.85, '#f2eadc', '#cbbfaa', 'rgba(120,108,90,0.35)', 0.8);
+      const c1 = this.project(lm.wx - 2.6, lm.wy, lm.baseZ + lift * 0.87);
+      const c2 = this.project(lm.wx + 2.6, lm.wy, lm.baseZ + lift * 0.87);
+      ctx.fillStyle = isNight ? '#1e293b' : '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(c1.sx, c1.sy, 2.2 * sc, 0, Math.PI * 2);
+      ctx.arc(c2.sx, c2.sy, 2.2 * sc, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (lm.type === 'santantoni') {
+      // Mercat de Sant Antoni: iconic Greek-cross 19th-century iron market roof + octagonal central dome
+      const armH = [
+        [lm.wx - 10, lm.wy - 3.2], [lm.wx + 10, lm.wy - 3.2],
+        [lm.wx + 10, lm.wy + 3.2], [lm.wx - 10, lm.wy + 3.2]
+      ];
+      const armV = [
+        [lm.wx - 3.2, lm.wy - 10], [lm.wx + 3.2, lm.wy - 10],
+        [lm.wx + 3.2, lm.wy + 10], [lm.wx - 3.2, lm.wy + 10]
+      ];
+      this._drawExtrudedPolygon(ctx, armH, lm.baseZ, lm.baseZ + lift * 0.65, '#d98664', '#9e583e');
+      this._drawExtrudedPolygon(ctx, armV, lm.baseZ, lm.baseZ + lift * 0.65, '#d98664', '#9e583e');
+      const lantern = this.project(lm.wx, lm.wy, lm.baseZ + lift * 0.95);
+      ctx.fillStyle = '#f5d0a9';
+      ctx.beginPath();
+      ctx.arc(lantern.sx, lantern.sy, 3.6 * sc, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (lm.type === 'santpau') {
+      // Recinte Modernista de Sant Pau: terracotta brick administration pavilion + turquoise tiled clock tower
+      const mainPav = [
+        [lm.wx - 11, lm.wy - 5.5], [lm.wx + 11, lm.wy - 5.5],
+        [lm.wx + 11, lm.wy + 5.5], [lm.wx - 11, lm.wy + 5.5]
+      ];
+      this._drawExtrudedPolygon(ctx, mainPav, lm.baseZ, lm.baseZ + lift * 0.56, '#df8262', '#a8533b', 'rgba(255,240,220,0.3)', 0.75);
+      const clock = [
+        [lm.wx - 2.6, lm.wy - 2.6], [lm.wx + 2.6, lm.wy - 2.6],
+        [lm.wx + 2.6, lm.wy + 2.6], [lm.wx - 2.6, lm.wy + 2.6]
+      ];
+      this._drawExtrudedPolygon(ctx, clock, lm.baseZ + lift * 0.56, lm.baseZ + lift * 0.92, '#14b8a6', '#b86246');
+      const spireT = this.project(lm.wx, lm.wy, lm.baseZ + lift * 1.18);
+      const spireB = this.project(lm.wx, lm.wy, lm.baseZ + lift * 0.92);
+      ctx.fillStyle = '#2dd4bf';
+      ctx.beginPath();
+      ctx.moveTo(spireB.sx - 2.6 * sc, spireB.sy);
+      ctx.lineTo(spireT.sx, spireT.sy);
+      ctx.lineTo(spireB.sx + 2.6 * sc, spireB.sy);
+      ctx.closePath();
+      ctx.fill();
+    } else if (lm.type === 'column') {
+      // Mirador de Colom: stepped plinth + fluted dark bronze column + golden dome
+      const plinth = [
+        [lm.wx - 4.2, lm.wy - 4.2], [lm.wx + 4.2, lm.wy - 4.2],
+        [lm.wx + 4.2, lm.wy + 4.2], [lm.wx - 4.2, lm.wy + 4.2]
+      ];
+      this._drawExtrudedPolygon(ctx, plinth, lm.baseZ, lm.baseZ + lift * 0.25, '#c9b497', '#8c775c');
+      const colB = this.project(lm.wx, lm.wy, lm.baseZ + lift * 0.25);
+      ctx.strokeStyle = isNight ? '#cbd5e1' : '#475569';
+      ctx.lineWidth = 3.2 * Math.min(1.4, sc);
+      ctx.beginPath();
+      ctx.moveTo(colB.sx, colB.sy);
+      ctx.lineTo(top.sx, top.sy);
+      ctx.stroke();
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(top.sx, top.sy, 3.2 * sc, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (lm.type === 'bunkers') {
+      // Bunkers del Carmel: layered semicircular concrete anti-aircraft battery terraces
+      const deck1 = [
+        [lm.wx - 8, lm.wy - 5], [lm.wx + 8, lm.wy - 5],
+        [lm.wx + 6, lm.wy + 6], [lm.wx - 6, lm.wy + 6]
+      ];
+      this._drawExtrudedPolygon(ctx, deck1, lm.baseZ, lm.baseZ + lift * 0.55, '#cbd5e1', '#64748b');
+      const deck2 = [
+        [lm.wx - 4.5, lm.wy - 3], [lm.wx + 4.5, lm.wy - 3],
+        [lm.wx + 3.5, lm.wy + 3.5], [lm.wx - 3.5, lm.wy + 3.5]
+      ];
+      this._drawExtrudedPolygon(ctx, deck2, lm.baseZ + lift * 0.55, lm.baseZ + lift * 0.92, '#e2e8f0', '#94a3b8');
     } else {
       ctx.strokeStyle = lm.color;
       ctx.lineWidth = 3 * sc;
@@ -1311,20 +1733,24 @@ export class IllustratedMap {
       hotelW: 'Hotel W',
       tibidabo: 'Tibidabo · 512m',
       mnac: 'MNAC · Montjuïc',
-      ...(this.camera.zoom >= 1.45 ? {
+      ...(this.camera.zoom >= 1.38 ? {
         twins: 'Port Olímpic',
         calatrava: 'Torre Calatrava',
         cathedral: 'Cathedral',
         forum: 'Fòrum Pergola',
         espanya: 'Pl. Espanya',
-        stadium: 'Camp Nou'
+        stadium: 'Camp Nou',
+        casabatllo: 'Casa Batlló',
+        pedrera: 'La Pedrera',
+        santpau: 'Hosp. Sant Pau',
+        santantoni: 'Mercat Sant Antoni'
       } : {})
     };
     if (KEY_LABELS[lm.type] && labelQueue) {
       labelQueue.push({
         text: KEY_LABELS[lm.type],
         sx: top.sx,
-        sy: lm.type === 'sagrada' ? top.sy - 16 : top.sy - 10,
+        sy: lm.type === 'sagrada' ? top.sy - 18 : top.sy - 10,
         priority: lm.type === 'sagrada' || lm.type === 'tibidabo' || lm.type === 'hotelW' ? 1 : 3
       });
     }
@@ -1845,7 +2271,7 @@ export class IllustratedMap {
     for (const item of renderables) {
       if (item.kind === 'block') this._drawBlock(ctx, item.data, pal, sunDirX, sunDirY, is3DAmount);
       else if (item.kind === 'tree') this._drawTree(ctx, item.data, pal, is3DAmount);
-      else this._drawLandmark(ctx, item.data, pal, is3DAmount, isNight, landmarkLabelQueue);
+      else this._drawLandmark(ctx, item.data, pal, is3DAmount, isNight, landmarkLabelQueue, ts);
     }
 
     // 8. Optional Weekly Cadence Flow Arcs
@@ -2260,6 +2686,76 @@ export class IllustratedMap {
       ctx.restore();
       this.hitSpots.push({ id: spot.id, sx: head.sx, sy: head.sy, r: Math.max(radius, 7) });
     });
+
+    // 15b. Selected Vetted Top Venue Golden Beacon (always crisp on top of spot pins!)
+    if (st.selectedVettedVenue) {
+      const v = st.selectedVettedVenue;
+      const [vwx, vwy] = latLngToWorld([v.lat, v.lng]);
+      const baseV = this.project(vwx, vwy, 4 * is3DAmount);
+      const headV = this.project(vwx, vwy, 4 * is3DAmount + 20 * is3DAmount);
+      const pulse = 0.5 + 0.5 * Math.sin(ts * 0.005);
+
+      const hP = this.project(this.homeWorld[0], this.homeWorld[1], 14 * is3DAmount + 4);
+      const mx = (hP.sx + headV.sx) / 2;
+      const my = (hP.sy + headV.sy) / 2 - (36 + 22 * is3DAmount);
+      ctx.save();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 5]);
+      ctx.lineDashOffset = -(ts * 0.032);
+      ctx.beginPath();
+      ctx.moveTo(hP.sx, hP.sy);
+      ctx.quadraticCurveTo(mx, my, headV.sx, headV.sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = `rgba(245, 158, 11, ${0.32 + pulse * 0.52})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(headV.sx, headV.sy, 12 + pulse * 9, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (is3DAmount > 0.08) {
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(baseV.sx, baseV.sy);
+        ctx.lineTo(headV.sx, headV.sy);
+        ctx.stroke();
+      }
+
+      ctx.shadowColor = 'rgba(245, 158, 11, 0.65)';
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(headV.sx, headV.sy, 11.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 11.5px "Outfit", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★', headV.sx, headV.sy + 0.5);
+
+      const lbl = `★ ${v.name}`;
+      ctx.font = '700 10.5px "Outfit", sans-serif';
+      const tw = ctx.measureText(lbl).width + 16;
+      const lx = headV.sx - tw / 2;
+      const ly = headV.sy - 34;
+      this._drawRoundRect(ctx, lx, ly, tw, 22, 9);
+      ctx.fillStyle = pal.badgeBg;
+      ctx.fill();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.fillStyle = pal.badgeText;
+      ctx.fillText(lbl, headV.sx, ly + 11);
+      ctx.restore();
+    }
 
     // 16. Soft Drifting Daytime Atmospheric Clouds in 3D
     if (!isNight && is3DAmount > 0.15) {

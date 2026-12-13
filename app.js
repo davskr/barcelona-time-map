@@ -14,7 +14,7 @@ import {
   getTimeBrief,
   formatHour,
   formatHour12
-} from './data.js?v=12';
+} from './data.js?v=14';
 import {
   WEEKDAYS,
   VIBE_OPTIONS,
@@ -29,7 +29,7 @@ import {
   getSpotHeatInfo,
   getZoneSparkline,
   ZONE_TELEMETRY
-} from './concierge.js?v=12';
+} from './concierge.js?v=14';
 import {
   liveProviders,
   fetchAllLiveProviders,
@@ -41,15 +41,22 @@ import {
   buildGoogleMapsMultiStopUrl,
   buildGoogleStreetViewUrl,
   buildAppleMapsDirectionsUrl
-} from './providers.js?v=12';
+} from './providers.js?v=14';
 import {
   getSavedGeminiKey,
   saveGeminiKey,
   hasGeminiKey,
   askGeminiConcierge
-} from './gemini-chat.js?v=12';
-import { IllustratedMap } from './map-illustrated.js?v=13';
-import { LiveStreetMap } from './map-leaflet.js?v=12';
+} from './gemini-chat.js?v=14';
+import {
+  VETTED_CATEGORIES,
+  VETTED_SPOTS,
+  getVettedForZone,
+  getVettedNearSpot,
+  buildVettedGoogleMapsUrl
+} from './vetted-spots.js?v=14';
+import { IllustratedMap } from './map-illustrated.js?v=14';
+import { LiveStreetMap } from './map-leaflet.js?v=14';
 
 const initialLive = getBarcelonaLiveTime();
 const isEmbeddedPhone = new URLSearchParams(window.location.search).get('embedded') === 'phone';
@@ -67,7 +74,11 @@ const state = {
   hour: initialLive.hour,           // 6.0 .. 23.5
   mapView: 'illustrated',           // 'illustrated' | 'street'
   is3D: false,
-  sidebarTab: 'zones',              // 'zones' | 'areas'
+  sidebarTab: 'zones',              // 'zones' | 'vetted' | 'areas' | 'insights'
+  vettedCategory: 'all',
+  vettedZone: 'all',
+  zoneVettedCat: 'all',
+  selectedVettedId: null,
   selectedZoneId: null,
   zoneActivityFilter: null,         // null | 'tourist' | 'culture' | 'shopping' | 'dining' | 'parks' | 'active'
   selectedSpotId: null,
@@ -192,9 +203,11 @@ const el = {
   briefDetail: document.getElementById('brief-detail'),
   selectionDetail: document.getElementById('selection-detail-container'),
   tabZones: document.getElementById('tab-zones'),
+  tabVetted: document.getElementById('tab-vetted'),
   tabAreas: document.getElementById('tab-areas'),
   tabInsights: document.getElementById('tab-insights'),
   zonesList: document.getElementById('zones-list'),
+  vettedPanel: document.getElementById('vetted-panel'),
   areasList: document.getElementById('areas-list'),
   insightsPanel: document.getElementById('insights-panel'),
   guideTabQuick: document.getElementById('guide-tab-quick'),
@@ -237,8 +250,10 @@ const callbacks = {
   onSelectHome() {
     state.selectedHome = true;
     state.selectedSpotId = null;
+    state.selectedVettedId = null;
     state.selectedZoneId = null;
     state.zoneActivityFilter = null;
+    state.zoneVettedCat = 'all';
     state.selectedAreaTypeId = null;
     state.activeAreaTypes = new Set(AREA_TYPES.map(a => a.id));
     if (state.mapView === 'illustrated') {
@@ -256,9 +271,11 @@ const callbacks = {
     const nextZone = state.selectedZoneId === zoneId ? null : zoneId;
     state.selectedHome = false;
     state.selectedSpotId = null;
+    state.selectedVettedId = null;
     state.selectedAreaTypeId = null;
     state.selectedZoneId = nextZone;
     state.zoneActivityFilter = null;
+    state.zoneVettedCat = 'all';
     state.activeAreaTypes = new Set(AREA_TYPES.map(a => a.id));
     if (nextZone) {
       const zone = ZONES.find(z => z.id === nextZone);
@@ -282,8 +299,10 @@ const callbacks = {
     if (!spot) return;
     state.selectedHome = false;
     state.selectedSpotId = spotId;
+    state.selectedVettedId = null;
     if (state.selectedZoneId !== spot.zone) {
       state.zoneActivityFilter = null;
+      state.zoneVettedCat = 'all';
     }
     state.selectedZoneId = spot.zone;
     state.selectedAreaTypeId = null;
@@ -307,11 +326,13 @@ const callbacks = {
     render();
   },
   onClearSelection() {
-    if (state.selectedZoneId || state.selectedSpotId || state.selectedAreaTypeId || state.selectedHome || state.zoneActivityFilter) {
+    if (state.selectedZoneId || state.selectedSpotId || state.selectedVettedId || state.selectedAreaTypeId || state.selectedHome || state.zoneActivityFilter) {
       state.selectedHome = false;
       state.selectedZoneId = null;
       state.zoneActivityFilter = null;
+      state.zoneVettedCat = 'all';
       state.selectedSpotId = null;
+      state.selectedVettedId = null;
       state.selectedAreaTypeId = null;
       state.activeAreaTypes = new Set(AREA_TYPES.map(a => a.id));
       render();
@@ -811,7 +832,9 @@ function setZoneActivityFocus(activityId, { closeMobileSheet = false } = {}) {
 
   const clear = !activityId || activityId === 'all' || state.zoneActivityFilter === activityId;
   state.selectedSpotId = null;
+  state.selectedVettedId = null;
   state.selectedAreaTypeId = null;
+  state.zoneVettedCat = 'all';
 
   if (clear) {
     state.zoneActivityFilter = null;
@@ -999,7 +1022,7 @@ function syncViewButtons() {
   if (!isIll) {
     el.orientationCaption.textContent = 'True North Street Map · Live Day/Night Tiles';
   } else if (state.is3D) {
-    el.orientationCaption.textContent = 'Illustrative 3D Diorama · Drag to Pan · Shift+Drag to Orbit';
+    el.orientationCaption.textContent = '3D Diorama · Drag Pan · Shift+Drag Orbit';
   } else {
     el.orientationCaption.textContent = 'Illustrative 2D · Mar (Bottom) ↔ Muntanya (Top)';
   }
@@ -1033,6 +1056,93 @@ function renderZonesList(evaluations) {
       </button>
     `;
   }).join('');
+}
+
+function renderVettedVenueCard(v, { distMeters = null } = {}) {
+  const cat = VETTED_CATEGORIES.find(c => c.id === v.category) || VETTED_CATEGORIES[0];
+  const isSel = state.selectedVettedId === v.id;
+  const distTag = distMeters != null ? ` · ${distMeters < 1000 ? `${distMeters}m` : `${(distMeters / 1000).toFixed(1)}km`}` : '';
+  return `
+    <div class="vetted-card ${isSel ? 'is-selected' : ''}" style="--vc-color:${cat.color};">
+      <div class="vetted-card-head">
+        <div style="min-width:0;">
+          <div class="vetted-name">${cat.emoji} ${v.name}</div>
+          <div class="vetted-meta">${cat.label} · ${v.barri} · Zone ${v.zone}${distTag} · ${v.bestWindow}</div>
+        </div>
+        <span class="vetted-price">${v.price}</span>
+      </div>
+      <p class="vetted-why">${v.why}</p>
+      <div class="vetted-actions">
+        <button type="button" class="vetted-btn" data-fly-vetted="${v.id}">★ Fly on Map</button>
+        <a class="vetted-btn vetted-btn-gmaps" href="${buildVettedGoogleMapsUrl(v)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
+        <a class="vetted-btn" href="${buildGoogleMapsDirectionsUrl(v.lat, v.lng, 'transit')}" target="_blank" rel="noopener noreferrer">Transit ↗</a>
+      </div>
+    </div>
+  `;
+}
+
+function focusVettedVenue(venueId) {
+  const v = VETTED_SPOTS.find(item => item.id === venueId);
+  if (!v) return;
+  state.selectedVettedId = v.id;
+  state.selectedHome = false;
+  if (state.mapView === 'illustrated') {
+    illustratedMap.focusPoint(v.lat, v.lng, state.is3D ? 1.85 : 1.7);
+  } else {
+    streetMap.focusPoint(v.lat, v.lng, 16);
+  }
+  if (isMobileViewport()) {
+    state.mobileSheet = null;
+    state.assistantOpen = false;
+  }
+  render();
+}
+
+function renderVettedPanel() {
+  if (!el.vettedPanel) return;
+  const filtered = VETTED_SPOTS.filter(v => {
+    const catOk = state.vettedCategory === 'all' || v.category === state.vettedCategory;
+    const zoneOk = state.vettedZone === 'all' || v.zone === state.vettedZone;
+    return catOk && zoneOk;
+  });
+
+  const catCounts = {};
+  VETTED_SPOTS.forEach(v => {
+    if (state.vettedZone === 'all' || v.zone === state.vettedZone) {
+      catCounts[v.category] = (catCounts[v.category] || 0) + 1;
+      catCounts.all = (catCounts.all || 0) + 1;
+    }
+  });
+
+  el.vettedPanel.innerHTML = `
+    <div class="vetted-filter-wrap">
+      <div class="insight-title" style="margin-bottom:0;">
+        <span>⭐ Vetted Barcelona Top Spots</span>
+        <span style="color:#60a5fa;">Google Maps Linked</span>
+      </div>
+      <div class="vetted-cat-row" role="group" aria-label="Filter vetted top spots by category">
+        ${VETTED_CATEGORIES.map(c => {
+          const cnt = catCounts[c.id] || 0;
+          const isOn = state.vettedCategory === c.id;
+          return `
+            <button
+              type="button"
+              class="vetted-cat-pill ${isOn ? 'is-active' : ''}"
+              style="--vc-color:${c.color};"
+              data-vetted-cat="${c.id}"
+            >${c.emoji} ${c.label} (${cnt})</button>
+          `;
+        }).join('')}
+      </div>
+      <div class="vetted-zone-row" role="group" aria-label="Filter vetted top spots by zone">
+        <button type="button" class="vetted-zone-pill ${state.vettedZone === 'all' ? 'is-active' : ''}" data-vetted-zone="all">All Zones</button>
+        ${ZONES.map(z => `
+          <button type="button" class="vetted-zone-pill ${state.vettedZone === z.id ? 'is-active' : ''}" data-vetted-zone="${z.id}">${z.id} · ${z.name}</button>
+        `).join('')}
+      </div>
+    </div>
+    ${filtered.length ? filtered.map(v => renderVettedVenueCard(v)).join('') : '<div class="insight-card" style="font-size:11.5px; color:var(--text-muted);">No vetted spots match that filter combination — try "All Zones" or another category.</div>'}
+  `;
 }
 
 function renderAreasList(areaEvaluations) {
@@ -1171,6 +1281,19 @@ function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
       `;
     }
 
+    const nearVetted = getVettedNearSpot(spot, 4);
+    const vettedNearHtml = nearVetted.length ? `
+      <div class="vetted-inline-box">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="meta-label" style="margin:0;">⭐ Vetted Top Venues Nearby (Google Maps)</span>
+          <span style="font-family:var(--font-mono); font-size:9px; color:#60a5fa;">${nearVetted.length} picks</span>
+        </div>
+        <div class="vetted-inline-list">
+          ${nearVetted.map(({ venue, dist }) => renderVettedVenueCard(venue, { distMeters: dist })).join('')}
+        </div>
+      </div>
+    ` : '';
+
     el.selectionDetail.classList.remove('is-hidden');
     el.selectionDetail.innerHTML = `
       <div class="detail-card" style="border-color: ${areaMeta.color}">
@@ -1212,6 +1335,7 @@ function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
           <a class="ext-link-btn" href="${buildGoogleStreetViewUrl(spot.lat, spot.lng)}" target="_blank" rel="noopener noreferrer">Street View ↗</a>
         </div>
         ${wikiHtml}
+        ${vettedNearHtml}
         ${nearbyHtml}
         <button class="jump-btn" data-jump-spot="${spot.id}" type="button">
           Jump Clock to Optimal Window (${spot.bestTime.dayType === 'weekend' ? 'Weekend' : 'Workweek'} · ${formatHour(spot.bestTime.hour)})
@@ -1380,6 +1504,28 @@ function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
             `;
           }).join('')}
         </div>
+        ${(() => {
+          const allZoneVetted = VETTED_SPOTS.filter(v => v.zone === zone.id);
+          const availCats = VETTED_CATEGORIES.filter(c => c.id === 'all' || allZoneVetted.some(v => v.category === c.id));
+          const shownVetted = getVettedForZone(zone.id, state.zoneActivityFilter, state.zoneVettedCat);
+          return `
+            <div class="vetted-inline-box">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <span class="meta-label" style="margin:0;">⭐ Vetted Top Spots in ${zone.name} (${shownVetted.length})</span>
+                <span style="font-family:var(--font-mono); font-size:9px; color:#60a5fa;">Google Maps</span>
+              </div>
+              <div class="vetted-cat-row" style="margin-bottom:7px;">
+                ${availCats.map(c => {
+                  const isOn = state.zoneVettedCat === c.id;
+                  return `<button type="button" class="vetted-cat-pill ${isOn ? 'is-active' : ''}" style="--vc-color:${c.color};" data-zone-vetted-cat="${c.id}">${c.emoji} ${c.id === 'all' ? 'All' : c.label}</button>`;
+                }).join('')}
+              </div>
+              <div class="vetted-inline-list">
+                ${shownVetted.slice(0, 8).map(v => renderVettedVenueCard(v)).join('')}
+              </div>
+            </div>
+          `;
+        })()}
       </div>
     `;
     return;
@@ -1572,12 +1718,15 @@ function render() {
 
   // Sidebar tabs
   el.tabZones.classList.toggle('is-active', state.sidebarTab === 'zones');
+  if (el.tabVetted) el.tabVetted.classList.toggle('is-active', state.sidebarTab === 'vetted');
   el.tabAreas.classList.toggle('is-active', state.sidebarTab === 'areas');
   el.tabInsights.classList.toggle('is-active', state.sidebarTab === 'insights');
   el.tabZones.setAttribute('aria-selected', String(state.sidebarTab === 'zones'));
+  if (el.tabVetted) el.tabVetted.setAttribute('aria-selected', String(state.sidebarTab === 'vetted'));
   el.tabAreas.setAttribute('aria-selected', String(state.sidebarTab === 'areas'));
   el.tabInsights.setAttribute('aria-selected', String(state.sidebarTab === 'insights'));
   el.zonesList.classList.toggle('is-hidden', state.sidebarTab !== 'zones');
+  if (el.vettedPanel) el.vettedPanel.classList.toggle('is-hidden', state.sidebarTab !== 'vetted');
   el.areasList.classList.toggle('is-hidden', state.sidebarTab !== 'areas');
   el.insightsPanel.classList.toggle('is-hidden', state.sidebarTab !== 'insights');
 
@@ -1588,12 +1737,17 @@ function render() {
 
   // Sidebar & Assistant
   renderZonesList(evaluations);
+  if (state.sidebarTab === 'vetted') renderVettedPanel();
   renderAreasList(areaEvaluations);
   if (state.sidebarTab === 'insights') renderInsightsPanel(heatRankings);
   renderSelectionDetail(evaluations, areaEvaluations, heatRankings);
   renderZoneFocusBanner(evaluations);
   renderMobileSpotCard(evaluations);
   renderAssistant();
+
+  const selectedVettedVenue = state.selectedVettedId
+    ? VETTED_SPOTS.find(v => v.id === state.selectedVettedId) || null
+    : null;
 
   // Sync map engines
   illustratedMap.update({
@@ -1604,6 +1758,7 @@ function render() {
     selectedZoneId: state.selectedZoneId,
     zoneActivityFilter: state.zoneActivityFilter,
     selectedSpotId: state.selectedSpotId,
+    selectedVettedVenue,
     selectedHome: state.selectedHome,
     activePlan: state.activePlan,
     activeAreaTypes: state.activeAreaTypes,
@@ -1863,8 +2018,30 @@ function bindEvents() {
   });
 
   el.tabZones.addEventListener('click', () => { state.sidebarTab = 'zones'; render(); });
+  if (el.tabVetted) el.tabVetted.addEventListener('click', () => { state.sidebarTab = 'vetted'; render(); });
   el.tabAreas.addEventListener('click', () => { state.sidebarTab = 'areas'; render(); });
   el.tabInsights.addEventListener('click', () => { state.sidebarTab = 'insights'; render(); });
+
+  if (el.vettedPanel) {
+    el.vettedPanel.addEventListener('click', (e) => {
+      const catBtn = e.target.closest('[data-vetted-cat]');
+      if (catBtn) {
+        state.vettedCategory = catBtn.dataset.vettedCat;
+        render();
+        return;
+      }
+      const zoneBtn = e.target.closest('[data-vetted-zone]');
+      if (zoneBtn) {
+        state.vettedZone = zoneBtn.dataset.vettedZone;
+        render();
+        return;
+      }
+      const flyBtn = e.target.closest('[data-fly-vetted]');
+      if (flyBtn) {
+        focusVettedVenue(flyBtn.dataset.flyVetted);
+      }
+    });
+  }
 
   // Insights delegated actions
   el.insightsPanel.addEventListener('click', (e) => {
@@ -1994,6 +2171,17 @@ function bindEvents() {
     const zoneActBtn = e.target.closest('[data-zone-activity]');
     if (zoneActBtn) {
       setZoneActivityFocus(zoneActBtn.dataset.zoneActivity, { closeMobileSheet: true });
+      return;
+    }
+    const zoneVetCatBtn = e.target.closest('[data-zone-vetted-cat]');
+    if (zoneVetCatBtn) {
+      state.zoneVettedCat = zoneVetCatBtn.dataset.zoneVettedCat;
+      render();
+      return;
+    }
+    const flyVetBtn = e.target.closest('[data-fly-vetted]');
+    if (flyVetBtn) {
+      focusVettedVenue(flyVetBtn.dataset.flyVetted);
       return;
     }
     const sparkBtn = e.target.closest('[data-spark-hour]');

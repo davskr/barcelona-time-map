@@ -519,6 +519,50 @@ export const LANDMARKS_3D = [
     baseZ: 42,
     height: 12,
     color: '#d6c7b2'
+  },
+  {
+    id: 'lm-casa-batllo',
+    name: 'Casa Batlló',
+    type: 'casabatllo',
+    areaType: 'tourist',
+    lat: 41.3917,
+    lng: 2.1649,
+    baseZ: 5,
+    height: 16,
+    color: '#38bdf8'
+  },
+  {
+    id: 'lm-pedrera',
+    name: 'La Pedrera',
+    type: 'pedrera',
+    areaType: 'tourist',
+    lat: 41.3954,
+    lng: 2.1619,
+    baseZ: 6,
+    height: 16,
+    color: '#e5dccb'
+  },
+  {
+    id: 'lm-sant-antoni',
+    name: 'Mercat de Sant Antoni',
+    type: 'santantoni',
+    areaType: 'dining',
+    lat: 41.3789,
+    lng: 2.1617,
+    baseZ: 4,
+    height: 13,
+    color: '#c97856'
+  },
+  {
+    id: 'lm-sant-pau',
+    name: 'Hospital de Sant Pau',
+    type: 'santpau',
+    areaType: 'culture',
+    lat: 41.4117,
+    lng: 2.1744,
+    baseZ: 9,
+    height: 20,
+    color: '#d97757'
   }
 ];
 
