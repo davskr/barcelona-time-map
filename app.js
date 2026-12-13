@@ -51,6 +51,7 @@ import {
 import {
   VETTED_CATEGORIES,
   VETTED_SPOTS,
+  ACTIVITY_TO_VETTED,
   getVettedForZone,
   getVettedNearSpot,
   buildVettedGoogleMapsUrl
@@ -74,9 +75,10 @@ const state = {
   hour: initialLive.hour,           // 6.0 .. 23.5
   mapView: 'illustrated',           // 'illustrated' | 'street'
   is3D: false,
-  sidebarTab: 'zones',              // 'zones' | 'vetted' | 'areas' | 'insights'
+  sidebarTab: 'zones',              // 'zones' | 'vetted' | 'insights'
   vettedCategory: 'all',
   vettedZone: 'all',
+  vettedSearch: '',
   zoneVettedCat: 'all',
   selectedVettedId: null,
   selectedZoneId: null,
@@ -204,13 +206,15 @@ const el = {
   briefHeadline: document.getElementById('brief-headline'),
   briefDetail: document.getElementById('brief-detail'),
   selectionDetail: document.getElementById('selection-detail-container'),
+  sidebarRootNav: document.getElementById('sidebar-root-nav'),
+  sidebarDrillBar: document.getElementById('sidebar-drill-bar'),
+  sidebarRootBody: document.getElementById('sidebar-root-body'),
+  panelScroll: document.getElementById('panel-scroll'),
   tabZones: document.getElementById('tab-zones'),
   tabVetted: document.getElementById('tab-vetted'),
-  tabAreas: document.getElementById('tab-areas'),
   tabInsights: document.getElementById('tab-insights'),
   zonesList: document.getElementById('zones-list'),
   vettedPanel: document.getElementById('vetted-panel'),
-  areasList: document.getElementById('areas-list'),
   insightsPanel: document.getElementById('insights-panel'),
   guideTabQuick: document.getElementById('guide-tab-quick'),
   guideTabChat: document.getElementById('guide-tab-chat'),
@@ -1081,14 +1085,17 @@ function syncViewButtons() {
   } else if (state.is3D) {
     el.orientationCaption.textContent = '3D Diorama · Drag Pan · Shift+Drag Orbit';
   } else {
-    el.orientationCaption.textContent = 'Illustrative 2D · Mar (Bottom) ↔ Muntanya (Top)';
+    el.orientationCaption.textContent = '2D Illustrative · Mar ↔ Muntanya';
   }
 }
 
-function renderZonesList(evaluations) {
-  el.zonesList.innerHTML = ZONES.map(zone => {
+function renderZonesList(evaluations, heatRankings) {
+  const zoneCardsHtml = ZONES.map(zone => {
     const ev = evaluations[zone.id];
     const isSelected = state.selectedZoneId === zone.id;
+    const tel = ZONE_TELEMETRY[zone.id] || { bestMetro: '—' };
+    const vettedCount = VETTED_SPOTS.filter(v => v.zone === zone.id).length;
+    const hottestHub = heatRankings.find(h => h.zone === zone.id);
     return `
       <button
         type="button"
@@ -1110,29 +1117,67 @@ function renderZonesList(evaluations) {
           <div class="zone-meter-fill" style="width: ${ev.score}%; background: ${zone.color}"></div>
         </div>
         <p class="zone-reason">${ev.reason}</p>
+        <div class="zone-card-foot">
+          <span>🚇 ${tel.bestMetro}${hottestHub ? ` · 🔥 #${hottestHub.rank}` : ''}</span>
+          <span class="zone-foot-cta">${vettedCount} vetted spots →</span>
+        </div>
       </button>
     `;
   }).join('');
+
+  const quickCats = VETTED_CATEGORIES.filter(c => c.id !== 'all' && c.id !== 'coffee');
+  const quickGridHtml = `
+    <div class="explore-section-head">
+      <span>Jump Straight to Top Spots</span>
+      <span>${VETTED_SPOTS.length} vetted</span>
+    </div>
+    <div class="quick-cat-grid">
+      ${quickCats.map(c => {
+        const cnt = VETTED_SPOTS.filter(v => v.category === c.id).length;
+        return `
+          <button type="button" class="quick-cat-tile" style="--qc-color:${c.color};" data-quick-cat="${c.id}">
+            <span class="quick-cat-ico">${c.emoji}</span>
+            <div>
+              <div class="quick-cat-name">${c.label}</div>
+              <div class="quick-cat-sub">${cnt} Google Maps picks</div>
+            </div>
+          </button>
+        `;
+      }).join('')}
+    </div>
+  `;
+
+  el.zonesList.innerHTML = zoneCardsHtml + quickGridHtml;
 }
 
 function renderVettedVenueCard(v, { distMeters = null } = {}) {
   const cat = VETTED_CATEGORIES.find(c => c.id === v.category) || VETTED_CATEGORIES[0];
   const isSel = state.selectedVettedId === v.id;
-  const distTag = distMeters != null ? ` · ${distMeters < 1000 ? `${distMeters}m` : `${(distMeters / 1000).toFixed(1)}km`}` : '';
+  const distTag = distMeters != null ? (distMeters < 1000 ? `${distMeters}m away` : `${(distMeters / 1000).toFixed(1)}km away`) : null;
   return `
     <div class="vetted-card ${isSel ? 'is-selected' : ''}" style="--vc-color:${cat.color};">
       <div class="vetted-card-head">
-        <div style="min-width:0;">
-          <div class="vetted-name">${cat.emoji} ${v.name}</div>
-          <div class="vetted-meta">${cat.label} · ${v.barri} · Zone ${v.zone}${distTag} · ${v.bestWindow}</div>
+        <span class="vetted-icon-badge" aria-hidden="true">${cat.emoji}</span>
+        <div class="vetted-title-col">
+          <div class="vetted-title-row">
+            <div class="vetted-name">${v.name}</div>
+            <span class="vetted-price">${v.price}</span>
+          </div>
+          <div class="vetted-pills">
+            <span class="v-meta-chip is-cat">${cat.label}</span>
+            <span class="v-meta-chip">📍 ${v.barri}</span>
+            <span class="v-meta-chip">Zone ${v.zone}</span>
+            <span class="v-meta-chip">${distTag || `🕒 ${v.bestWindow}`}</span>
+          </div>
         </div>
-        <span class="vetted-price">${v.price}</span>
       </div>
       <p class="vetted-why">${v.why}</p>
       <div class="vetted-actions">
-        <button type="button" class="vetted-btn" data-fly-vetted="${v.id}">★ Fly on Map</button>
+        <button type="button" class="vetted-btn vetted-btn-map ${isSel ? 'is-selected' : ''}" data-fly-vetted="${v.id}">
+          ${isSel ? '★ Showing on Map' : '⌖ Show on Map'}
+        </button>
         <a class="vetted-btn vetted-btn-gmaps" href="${buildVettedGoogleMapsUrl(v)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
-        <a class="vetted-btn" href="${buildGoogleMapsDirectionsUrl(v.lat, v.lng, 'transit')}" target="_blank" rel="noopener noreferrer">Transit ↗</a>
+        <a class="vetted-btn" href="${buildGoogleMapsDirectionsUrl(v.lat, v.lng, 'transit')}" target="_blank" rel="noopener noreferrer" title="Transit directions from La Pau">🚇</a>
       </div>
     </div>
   `;
@@ -1155,14 +1200,38 @@ function focusVettedVenue(venueId) {
   render();
 }
 
-function renderVettedPanel() {
-  if (!el.vettedPanel) return;
-  const filtered = VETTED_SPOTS.filter(v => {
+function getFilteredVettedSpots() {
+  const q = (state.vettedSearch || '').trim().toLowerCase();
+  return VETTED_SPOTS.filter(v => {
     const catOk = state.vettedCategory === 'all' || v.category === state.vettedCategory;
     const zoneOk = state.vettedZone === 'all' || v.zone === state.vettedZone;
-    return catOk && zoneOk;
+    const qOk = !q || v.name.toLowerCase().includes(q) || v.barri.toLowerCase().includes(q) || v.why.toLowerCase().includes(q) || v.category.toLowerCase().includes(q);
+    return catOk && zoneOk && qOk;
   });
+}
 
+function renderVettedResultsOnly() {
+  const resultsEl = document.getElementById('vetted-results-list');
+  const metaEl = document.getElementById('vetted-results-meta');
+  if (!resultsEl) return;
+  const filtered = getFilteredVettedSpots();
+  if (metaEl) {
+    metaEl.innerHTML = `<span>Showing ${filtered.length} vetted ${filtered.length === 1 ? 'spot' : 'spots'}</span><span style="color:#60a5fa;">Google Maps linked</span>`;
+  }
+  resultsEl.innerHTML = filtered.length
+    ? filtered.map(v => renderVettedVenueCard(v)).join('')
+    : '<div class="insight-card" style="font-size:12px; color:var(--text-muted); text-align:center;">No spots match your search — try clearing the search or choosing All Zones.</div>';
+}
+
+function renderVettedPanel() {
+  if (!el.vettedPanel) return;
+  const searchFocused = document.activeElement && document.activeElement.id === 'vetted-search-input';
+  if (searchFocused && document.getElementById('vetted-results-list')) {
+    renderVettedResultsOnly();
+    return;
+  }
+
+  const filtered = getFilteredVettedSpots();
   const catCounts = {};
   VETTED_SPOTS.forEach(v => {
     if (state.vettedZone === 'all' || v.zone === state.vettedZone) {
@@ -1171,11 +1240,20 @@ function renderVettedPanel() {
     }
   });
 
+  const safeSearch = (state.vettedSearch || '').replace(/"/g, '&quot;');
   el.vettedPanel.innerHTML = `
     <div class="vetted-filter-wrap">
-      <div class="insight-title" style="margin-bottom:0;">
-        <span>⭐ Vetted Barcelona Top Spots</span>
-        <span style="color:#60a5fa;">Google Maps Linked</span>
+      <div class="spot-search-wrap">
+        <span class="spot-search-ico" aria-hidden="true">🔎</span>
+        <input
+          id="vetted-search-input"
+          class="spot-search-input"
+          type="text"
+          value="${safeSearch}"
+          placeholder="Search tapas, cocktails, Gràcia, museums…"
+          autocomplete="off"
+        />
+        ${state.vettedSearch ? '<button type="button" class="spot-search-clear" data-action="clear-search" aria-label="Clear search">✕</button>' : ''}
       </div>
       <div class="vetted-cat-row" role="group" aria-label="Filter vetted top spots by category">
         ${VETTED_CATEGORIES.map(c => {
@@ -1187,66 +1265,25 @@ function renderVettedPanel() {
               class="vetted-cat-pill ${isOn ? 'is-active' : ''}"
               style="--vc-color:${c.color};"
               data-vetted-cat="${c.id}"
-            >${c.emoji} ${c.label} (${cnt})</button>
+            >${c.emoji} ${c.id === 'all' ? 'All' : c.label} (${cnt})</button>
           `;
         }).join('')}
       </div>
       <div class="vetted-zone-row" role="group" aria-label="Filter vetted top spots by zone">
-        <button type="button" class="vetted-zone-pill ${state.vettedZone === 'all' ? 'is-active' : ''}" data-vetted-zone="all">All Zones</button>
+        <button type="button" class="vetted-zone-pill ${state.vettedZone === 'all' ? 'is-active' : ''}" data-vetted-zone="all">All</button>
         ${ZONES.map(z => `
-          <button type="button" class="vetted-zone-pill ${state.vettedZone === z.id ? 'is-active' : ''}" data-vetted-zone="${z.id}">${z.id} · ${z.name}</button>
+          <button type="button" class="vetted-zone-pill ${state.vettedZone === z.id ? 'is-active' : ''}" data-vetted-zone="${z.id}">${z.id} ${z.name}</button>
         `).join('')}
       </div>
-    </div>
-    ${filtered.length ? filtered.map(v => renderVettedVenueCard(v)).join('') : '<div class="insight-card" style="font-size:11.5px; color:var(--text-muted);">No vetted spots match that filter combination — try "All Zones" or another category.</div>'}
-  `;
-}
-
-function renderAreasList(areaEvaluations) {
-  const allActive = state.activeAreaTypes.size === AREA_TYPES.length;
-  el.areasList.innerHTML = AREA_TYPES.map(area => {
-    const ev = areaEvaluations[area.id];
-    const matching = SPOTS
-      .filter(s => s.areaType === area.id)
-      .map(s => ({ spot: s, transit: getTransitFromLaPau(s.id), zoneEv: evaluateZone(s.zone, state.dayType, state.season, state.hour) }))
-      .sort((a, b) => (b.zoneEv.score - b.transit.mins * 0.4) - (a.zoneEv.score - a.transit.mins * 0.4));
-    const top3 = matching.slice(0, 3);
-    const isSelected = !allActive && state.activeAreaTypes.has(area.id);
-    return `
-      <div class="area-card-wrap ${isSelected ? 'is-selected' : ''}" style="--zone-color: ${area.color}">
-        <button
-          type="button"
-          class="zone-card ${ev.status === 'off-map' ? 'is-off-map' : ''}"
-          data-area-card="${area.id}"
-        >
-          <div class="zone-card-top">
-            <div class="zone-id-group">
-              <span class="zone-letter-badge" style="background: ${area.color}; border-radius: 50%;">${area.label[0]}</span>
-              <div>
-                <div class="zone-card-name">${area.fullLabel}</div>
-                <div class="zone-card-sub">${matching.length} curated spots · Top 3 right now</div>
-              </div>
-            </div>
-            <span class="status-pill status-${ev.status}">${ev.label}</span>
-          </div>
-          <div class="zone-meter">
-            <div class="zone-meter-fill" style="width: ${ev.score}%; background: ${area.color}"></div>
-          </div>
-          <p class="zone-reason">${ev.note}</p>
-        </button>
-        <div class="area-spots-inline">
-          ${top3.map(({ spot, transit }) => `
-            <div class="mini-spot-chip">
-              <button type="button" class="mini-spot-focus" data-area-spot="${spot.id}">
-                ${spot.name} <span style="color:var(--text-muted); font-weight:500;">· ${transit.mins}m ${transit.line}</span>
-              </button>
-              <a class="mini-gmaps-link" href="${buildGoogleMapsPlaceUrl(spot.name, spot.lat, spot.lng)}" target="_blank" rel="noopener noreferrer">Maps ↗</a>
-            </div>
-          `).join('')}
-        </div>
+      <div id="vetted-results-meta" class="spot-results-meta">
+        <span>Showing ${filtered.length} vetted ${filtered.length === 1 ? 'spot' : 'spots'}</span>
+        <span style="color:#60a5fa;">Google Maps linked</span>
       </div>
-    `;
-  }).join('');
+    </div>
+    <div id="vetted-results-list" style="display:flex; flex-direction:column; gap:10px;">
+      ${filtered.length ? filtered.map(v => renderVettedVenueCard(v)).join('') : '<div class="insight-card" style="font-size:12px; color:var(--text-muted); text-align:center;">No spots match your search — try clearing the search or choosing All Zones.</div>'}
+    </div>
+  `;
 }
 
 function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
@@ -1407,40 +1444,54 @@ function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
     const ev = areaEvaluations[area.id];
     const matchingSpots = SPOTS.filter(s => s.areaType === area.id);
     const matchingDistricts = AREA_DISTRICTS.filter(d => d.type === area.id);
+    const allowedCats = new Set(ACTIVITY_TO_VETTED[area.id] || []);
+    const matchingVetted = VETTED_SPOTS.filter(v => allowedCats.has(v.category));
+
     el.selectionDetail.classList.remove('is-hidden');
     el.selectionDetail.innerHTML = `
-      <div class="detail-card" style="border-color: ${area.color}">
-        <div class="detail-header">
+      <div class="drill-hero" style="border-color: ${area.color}">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px;">
           <div>
-            <span class="detail-kicker" style="color: ${area.color}">
-              Area Type · ${ev.label}
-            </span>
-            <h3 class="detail-title">${area.fullLabel}</h3>
+            <span class="detail-kicker" style="color: ${area.color}">Citywide Activity Filter</span>
+            <h3 class="detail-title" style="margin-top:2px;">${area.fullLabel}</h3>
           </div>
-          <button class="close-small" data-action="clear-area-filter" type="button" aria-label="Show all areas">✕</button>
+          <span class="status-pill status-${ev.status}">${ev.label}</span>
         </div>
-        <p class="detail-body">${area.description} ${ev.note}</p>
+        <p class="detail-body" style="margin-bottom:0;">${area.description} ${ev.note}</p>
         ${matchingDistricts.length ? `
-          <div class="meta-box" style="margin-bottom: 10px;">
-            <span class="meta-label">Highlighted Map Districts</span>
-            <span class="meta-value" style="font-weight: 500; font-size: 11.5px; color: var(--text-secondary);">
-              ${matchingDistricts.map(d => d.name).join(' · ')}
-            </span>
+          <div class="barri-chips" style="margin-top:9px;">
+            ${matchingDistricts.map(d => `<span class="barri-chip">${d.name}</span>`).join('')}
           </div>
         ` : ''}
-        <div class="meta-label" style="margin-bottom: 6px;">Places in ${area.label} (${matchingSpots.length})</div>
-        <div class="spot-list-mini">
-          ${matchingSpots.map(s => `
-            <button type="button" class="spot-row-btn" data-focus-spot="${s.id}">
-              <span>
-                <span class="spot-row-name">${s.name}</span>
-                <span class="spot-row-tag">Zone ${s.zone} · ${s.bestLabel}</span>
-              </span>
-              <span style="color: ${area.color}; font-weight: 700;">→</span>
-            </button>
-          `).join('')}
-        </div>
       </div>
+
+      <div class="drill-spot-section-head">
+        <span class="drill-spot-section-title">⭐ Vetted ${area.label} Spots (${matchingVetted.length})</span>
+        <span class="drill-spot-section-sub">Google Maps</span>
+      </div>
+      <div class="vetted-inline-list" style="margin-top:0;">
+        ${matchingVetted.map(v => renderVettedVenueCard(v)).join('')}
+      </div>
+
+      <details class="zone-intel-drawer">
+        <summary>
+          <span>📍 All ${area.label} Map Pins (${matchingSpots.length})</span>
+          <span style="font-size:11px; color:var(--text-muted);">▾</span>
+        </summary>
+        <div class="zone-intel-body">
+          <div class="spot-list-mini">
+            ${matchingSpots.map(s => `
+              <button type="button" class="spot-row-btn" data-focus-spot="${s.id}">
+                <span>
+                  <span class="spot-row-name">${s.name}</span>
+                  <span class="spot-row-tag">Zone ${s.zone} · ${s.bestLabel}</span>
+                </span>
+                <span style="color: ${area.color}; font-weight: 700;">→</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      </details>
     `;
     return;
   }
@@ -1458,132 +1509,106 @@ function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
     const spark = getZoneSparkline(zone.id, state.dayType, state.season);
     const zoneBicing = getNearbyBicingSummary(zone.labelAnchor[0], zone.labelAnchor[1], 1400);
     const currentBin = Math.round(state.hour);
+    const allZoneVetted = VETTED_SPOTS.filter(v => v.zone === zone.id);
+    const availCats = VETTED_CATEGORIES.filter(c => c.id === 'all' || allZoneVetted.some(v => v.category === c.id));
+    const shownVetted = getVettedForZone(zone.id, state.zoneActivityFilter, state.zoneVettedCat);
 
     el.selectionDetail.classList.remove('is-hidden');
     el.selectionDetail.innerHTML = `
-      <div class="detail-card" style="border-color: ${activeActivity ? activeActivity.color : zone.color}">
-        <div class="detail-header">
+      <div class="drill-hero" style="border-color: ${activeActivity ? activeActivity.color : zone.color};">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px;">
           <div>
-            <span class="detail-kicker" style="color: ${zone.color}">
-              ${zone.code} · ${zone.bandLabel}
-            </span>
-            <h3 class="detail-title">${zone.name}</h3>
+            <span class="detail-kicker" style="color: ${zone.color}">${zone.code} · ${zone.bandLabel}</span>
+            <h3 class="detail-title" style="margin-top:2px;">${zone.name}</h3>
           </div>
-          <button class="close-small" data-action="close-detail" type="button" aria-label="Close">✕</button>
+          <span class="status-pill status-${ev.status}">${ev.statusLabel}</span>
         </div>
-        <p class="detail-body">${zone.coreThesis}</p>
-        <div class="zone-activity-offer">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <span class="meta-label" style="margin:0;">Focus Activity in ${zone.name}</span>
-            ${activeActivity ? `<button type="button" class="mini-reset-link" data-zone-activity="all">Show all (${allZoneSpots.length})</button>` : ''}
+        <p class="detail-body" style="margin-bottom:0;">${zone.coreThesis}</p>
+        <div class="drill-stats-row">
+          <div class="drill-stat-pill">
+            <span class="drill-stat-lbl">Heat Peak</span>
+            <span class="drill-stat-val" style="color:${hottestHub ? hottestHub.heat.hex : 'var(--text-primary)'}">${hottestHub ? `🔥 #${hottestHub.rank} (${hottestHub.score})` : ev.crowd}</span>
           </div>
-          <div class="zfb-pills">
-            <button type="button" class="zfb-pill ${!activeActivity ? 'is-active' : ''}" data-zone-activity="all">
-              All <span class="zfb-count">${allZoneSpots.length}</span>
-            </button>
-            ${activityGroups.map(g => {
-              const isOn = state.zoneActivityFilter === g.id;
-              return `
-                <button
-                  type="button"
-                  class="zfb-pill ${isOn ? 'is-active' : ''}"
-                  style="${isOn ? `--zfb-bg:${g.color}; border-color:${g.color};` : `--zfb-dot:${g.color};`}"
-                  data-zone-activity="${g.id}"
-                >
-                  <span>${g.emoji}</span>
-                  <span>${g.label}</span>
-                  <span class="zfb-count">${g.count}</span>
+          <div class="drill-stat-pill">
+            <span class="drill-stat-lbl">From La Pau</span>
+            <span class="drill-stat-val" style="color:#f43f5e">${tel.bestMetro}</span>
+          </div>
+          <div class="drill-stat-pill">
+            <span class="drill-stat-lbl">${zoneBicing ? 'Bicing' : 'Elevation'}</span>
+            <span class="drill-stat-val">${zoneBicing ? `🚲 ${zoneBicing.totalBikes} bikes` : tel.elevationRange}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- SPOTS FIRST: High-Visibility Vetted Google Maps Spots right above the fold! -->
+      <div class="drill-spot-section-head">
+        <span class="drill-spot-section-title">⭐ Top Spots in ${zone.name} (${shownVetted.length})</span>
+        ${(state.zoneVettedCat !== 'all' || state.zoneActivityFilter)
+          ? '<button type="button" class="mini-reset-link" data-zone-activity="all">Show all</button>'
+          : '<span class="drill-spot-section-sub">Google Maps</span>'}
+      </div>
+      <div class="vetted-cat-row" style="margin-bottom:10px;">
+        ${availCats.map(c => {
+          const isOn = state.zoneVettedCat === c.id;
+          return `<button type="button" class="vetted-cat-pill ${isOn ? 'is-active' : ''}" style="--vc-color:${c.color};" data-zone-vetted-cat="${c.id}">${c.emoji} ${c.id === 'all' ? 'All' : c.label}</button>`;
+        }).join('')}
+      </div>
+      <div class="vetted-inline-list" style="margin-top:0;">
+        ${shownVetted.length
+          ? shownVetted.map(v => renderVettedVenueCard(v)).join('')
+          : '<div class="insight-card" style="font-size:12px; color:var(--text-muted);">No vetted spots in that sub-category yet — tap "All" above.</div>'}
+      </div>
+
+      <!-- Collapsible Zone Telemetry, 24h Curve & Map Anchors (1 tap away, zero clutter!) -->
+      <details class="zone-intel-drawer">
+        <summary>
+          <span>📊 24h Usability Curve, Barris & Map Anchors (${zoneSpots.length})</span>
+          <span style="font-size:11px; color:var(--text-muted);">▾</span>
+        </summary>
+        <div class="zone-intel-body">
+          <div class="sparkline-box">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="meta-label">24h Zone Usability (Tap Hour)</span>
+              <span style="font-family:var(--font-mono); font-size:9px; color:var(--text-muted);">${state.dayType === 'weekend' ? 'Weekend' : 'Workweek'} · ${state.season}</span>
+            </div>
+            <div class="sparkline-bars">
+              ${spark.map(pt => `
+                <button type="button" class="spark-col" data-spark-hour="${pt.hour}" title="${formatHour(pt.hour)} · Score ${pt.score}/100">
+                  <span class="spark-bar" style="height:${Math.max(12, Math.round(pt.score * 0.34))}px; background:${zone.color}; opacity:${Math.abs(pt.hour - currentBin) <= 1 ? 1 : 0.45};"></span>
+                  <span class="spark-lbl">${String(pt.hour).padStart(2, '0')}</span>
                 </button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="meta-box" style="margin-bottom: 8px;">
+            <span class="meta-label">Neighborhoods (Barris) · ${tel.elevationRange}</span>
+            <div class="barri-chips">
+              ${tel.barris.map(b => `<span class="barri-chip">${b}</span>`).join('')}
+            </div>
+          </div>
+          <div class="meta-box" style="margin-bottom: 10px;">
+            <span class="meta-label">Friction / Avoid</span>
+            <span class="meta-value" style="font-weight: 500; font-size: 11.5px; color: var(--text-secondary);">${zone.avoidWindows}</span>
+          </div>
+          <div class="meta-label" style="margin-bottom: 6px;">Map Anchor Pins in ${zone.code} (${zoneSpots.length})</div>
+          <div class="spot-list-mini">
+            ${zoneSpots.map(s => {
+              const meta = AREA_TYPES.find(a => a.id === s.areaType);
+              const tr = getTransitFromLaPau(s.id);
+              const hInfo = getSpotHeatInfo(s.id, heatRankings);
+              return `
+                <div class="mini-spot-chip">
+                  <span class="heat-dot" style="background:${hInfo ? hInfo.heat.hex : (meta ? meta.color : zone.color)};"></span>
+                  <button type="button" class="mini-spot-focus" data-focus-spot="${s.id}">
+                    ${s.name} <span style="color:var(--text-muted); font-weight:500;">· ${tr.mins}m ${tr.line}</span>
+                  </button>
+                  <a class="mini-gmaps-link" href="${buildGoogleMapsPlaceUrl(s.name, s.lat, s.lng)}" target="_blank" rel="noopener noreferrer">Maps ↗</a>
+                </div>
               `;
             }).join('')}
           </div>
         </div>
-        <div class="detail-meta-grid">
-          <div class="meta-box">
-            <span class="meta-label">Social Heat Peak</span>
-            <span class="meta-value" style="color:${hottestHub ? hottestHub.heat.hex : 'var(--text-primary)'}">
-              ${hottestHub ? `🔥 #${hottestHub.rank} City · ${hottestHub.score}/100` : ev.crowd}
-            </span>
-          </div>
-          <div class="meta-box">
-            <span class="meta-label">From La Pau</span>
-            <span class="meta-value" style="color:#f43f5e">${tel.bestMetro}</span>
-          </div>
-          <div class="meta-box">
-            <span class="meta-label">Elevation Band</span>
-            <span class="meta-value">${tel.elevationRange}</span>
-          </div>
-          <div class="meta-box">
-            <span class="meta-label">${zoneBicing ? 'Live Bicing Pool' : 'Visibility'}</span>
-            <span class="meta-value">${zoneBicing ? `🚲 ${zoneBicing.totalBikes} bikes (${zoneBicing.totalEbikes}e)` : ev.light}</span>
-          </div>
-        </div>
-        <div class="sparkline-box">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span class="meta-label">24h Zone Usability Curve (Tap Hour)</span>
-            <span style="font-family:var(--font-mono); font-size:9px; color:var(--text-muted);">${state.dayType === 'weekend' ? 'Weekend' : 'Workweek'} · ${state.season}</span>
-          </div>
-          <div class="sparkline-bars">
-            ${spark.map(pt => `
-              <button type="button" class="spark-col" data-spark-hour="${pt.hour}" title="${formatHour(pt.hour)} · Score ${pt.score}/100">
-                <span class="spark-bar" style="height:${Math.max(12, Math.round(pt.score * 0.34))}px; background:${zone.color}; opacity:${Math.abs(pt.hour - currentBin) <= 1 ? 1 : 0.45};"></span>
-                <span class="spark-lbl">${String(pt.hour).padStart(2, '0')}</span>
-              </button>
-            `).join('')}
-          </div>
-        </div>
-        <div class="meta-box" style="margin-bottom: 10px;">
-          <span class="meta-label">Neighborhoods (Barris) Inside ${zone.code}</span>
-          <div class="barri-chips">
-            ${tel.barris.map(b => `<span class="barri-chip">${b}</span>`).join('')}
-          </div>
-        </div>
-        <div class="meta-box" style="margin-bottom: 10px;">
-          <span class="meta-label">Friction / Avoid</span>
-          <span class="meta-value" style="font-weight: 500; font-size: 11.5px; color: var(--text-secondary);">${zone.avoidWindows}</span>
-        </div>
-        <div class="meta-label" style="margin-bottom: 6px;">
-          ${activeActivity ? `${activeActivity.emoji} ${activeActivity.fullLabel} in ${zone.code} (${zoneSpots.length})` : `Explore Anchors in ${zone.code} (${zoneSpots.length})`}
-        </div>
-        <div class="spot-list-mini">
-          ${zoneSpots.map(s => {
-            const meta = AREA_TYPES.find(a => a.id === s.areaType);
-            const tr = getTransitFromLaPau(s.id);
-            const hInfo = getSpotHeatInfo(s.id, heatRankings);
-            return `
-              <div class="mini-spot-chip">
-                <span class="heat-dot" style="background:${hInfo ? hInfo.heat.hex : (meta ? meta.color : zone.color)};" title="Social vibrancy ${hInfo ? hInfo.score : ''}/100"></span>
-                <button type="button" class="mini-spot-focus" data-focus-spot="${s.id}">
-                  ${s.name} <span style="color:var(--text-muted); font-weight:500;">· ${tr.mins}m ${tr.line} · ${meta ? meta.label : s.tag}</span>
-                </button>
-                <a class="mini-gmaps-link" href="${buildGoogleMapsPlaceUrl(s.name, s.lat, s.lng)}" target="_blank" rel="noopener noreferrer">Maps ↗</a>
-              </div>
-            `;
-          }).join('')}
-        </div>
-        ${(() => {
-          const allZoneVetted = VETTED_SPOTS.filter(v => v.zone === zone.id);
-          const availCats = VETTED_CATEGORIES.filter(c => c.id === 'all' || allZoneVetted.some(v => v.category === c.id));
-          const shownVetted = getVettedForZone(zone.id, state.zoneActivityFilter, state.zoneVettedCat);
-          return `
-            <div class="vetted-inline-box">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <span class="meta-label" style="margin:0;">⭐ Vetted Top Spots in ${zone.name} (${shownVetted.length})</span>
-                <span style="font-family:var(--font-mono); font-size:9px; color:#60a5fa;">Google Maps</span>
-              </div>
-              <div class="vetted-cat-row" style="margin-bottom:7px;">
-                ${availCats.map(c => {
-                  const isOn = state.zoneVettedCat === c.id;
-                  return `<button type="button" class="vetted-cat-pill ${isOn ? 'is-active' : ''}" style="--vc-color:${c.color};" data-zone-vetted-cat="${c.id}">${c.emoji} ${c.id === 'all' ? 'All' : c.label}</button>`;
-                }).join('')}
-              </div>
-              <div class="vetted-inline-list">
-                ${shownVetted.slice(0, 8).map(v => renderVettedVenueCard(v)).join('')}
-              </div>
-            </div>
-          `;
-        })()}
-      </div>
+      </details>
     `;
     return;
   }
@@ -1773,18 +1798,57 @@ function render() {
     btn.classList.toggle('is-active', Boolean(active));
   });
 
-  // Sidebar tabs
+  // Clean Drill-Down vs Root Sidebar Switching (NEVER stacks detail cards above root tabs!)
+  const isDrilledIn = Boolean(state.selectedHome || state.selectedSpotId || state.selectedAreaTypeId || state.selectedZoneId);
+  if (el.sidebarRootNav) el.sidebarRootNav.classList.toggle('is-hidden', isDrilledIn);
+  if (el.sidebarRootBody) el.sidebarRootBody.classList.toggle('is-hidden', isDrilledIn);
+  if (el.sidebarDrillBar) {
+    el.sidebarDrillBar.classList.toggle('is-hidden', !isDrilledIn);
+    if (isDrilledIn) {
+      let backAction = 'back-root';
+      let backLabel = '← All Zones';
+      let crumbDot = '';
+      let crumbTitle = '';
+      if (state.selectedHome) {
+        crumbDot = '<span class="zfb-zone-dot" style="background:#f43f5e; width:22px; height:22px; font-size:11px;">⌂</span>';
+        crumbTitle = 'Home · La Pau';
+      } else if (state.selectedSpotId) {
+        const sp = SPOTS.find(s => s.id === state.selectedSpotId);
+        const zn = sp ? ZONES.find(z => z.id === sp.zone) : null;
+        backAction = zn ? 'back-zone' : 'back-root';
+        backLabel = zn ? `← ${zn.name}` : '← Explore';
+        crumbDot = zn ? `<span class="zfb-zone-dot" style="background:${zn.color}; width:22px; height:22px; font-size:10px;">${zn.id}</span>` : '';
+        crumbTitle = sp ? sp.name : 'Spot';
+      } else if (state.selectedAreaTypeId) {
+        const ar = AREA_TYPES.find(a => a.id === state.selectedAreaTypeId);
+        backAction = 'clear-area';
+        backLabel = '← Explore';
+        crumbDot = ar ? `<span class="zfb-zone-dot" style="background:${ar.color}; width:22px; height:22px; font-size:10px;">${ar.label[0]}</span>` : '';
+        crumbTitle = ar ? ar.fullLabel : 'Area';
+      } else if (state.selectedZoneId) {
+        const zn = ZONES.find(z => z.id === state.selectedZoneId);
+        crumbDot = zn ? `<span class="zfb-zone-dot" style="background:${zn.color}; width:22px; height:22px; font-size:10px;">${zn.id}</span>` : '';
+        crumbTitle = zn ? `${zn.code} · ${zn.name}` : 'Zone';
+      }
+      el.sidebarDrillBar.innerHTML = `
+        <button type="button" class="drill-back-btn" data-drill-action="${backAction}">${backLabel}</button>
+        <div class="drill-crumb">
+          ${crumbDot}
+          <span class="drill-crumb-title">${crumbTitle}</span>
+        </div>
+      `;
+    }
+  }
+
+  // Sidebar tabs (3 crisp root views: Explore | ⭐ Top Spots | Pulse)
   el.tabZones.classList.toggle('is-active', state.sidebarTab === 'zones');
   if (el.tabVetted) el.tabVetted.classList.toggle('is-active', state.sidebarTab === 'vetted');
-  el.tabAreas.classList.toggle('is-active', state.sidebarTab === 'areas');
   el.tabInsights.classList.toggle('is-active', state.sidebarTab === 'insights');
   el.tabZones.setAttribute('aria-selected', String(state.sidebarTab === 'zones'));
   if (el.tabVetted) el.tabVetted.setAttribute('aria-selected', String(state.sidebarTab === 'vetted'));
-  el.tabAreas.setAttribute('aria-selected', String(state.sidebarTab === 'areas'));
   el.tabInsights.setAttribute('aria-selected', String(state.sidebarTab === 'insights'));
   el.zonesList.classList.toggle('is-hidden', state.sidebarTab !== 'zones');
   if (el.vettedPanel) el.vettedPanel.classList.toggle('is-hidden', state.sidebarTab !== 'vetted');
-  el.areasList.classList.toggle('is-hidden', state.sidebarTab !== 'areas');
   el.insightsPanel.classList.toggle('is-hidden', state.sidebarTab !== 'insights');
 
   // Brief
@@ -1793,10 +1857,11 @@ function render() {
   el.briefDetail.textContent = brief.detail;
 
   // Sidebar & Assistant
-  renderZonesList(evaluations);
-  if (state.sidebarTab === 'vetted') renderVettedPanel();
-  renderAreasList(areaEvaluations);
-  if (state.sidebarTab === 'insights') renderInsightsPanel(heatRankings);
+  if (!isDrilledIn) {
+    if (state.sidebarTab === 'zones') renderZonesList(evaluations, heatRankings);
+    if (state.sidebarTab === 'vetted') renderVettedPanel();
+    if (state.sidebarTab === 'insights') renderInsightsPanel(heatRankings);
+  }
   renderSelectionDetail(evaluations, areaEvaluations, heatRankings);
   renderZoneFocusBanner(evaluations);
   renderMobileSpotCard(evaluations);
@@ -1985,11 +2050,17 @@ function bindEvents() {
   }
   el.btnToggleClusters.addEventListener('click', () => { state.showClusters = !state.showClusters; render(); });
 
-  // Live weather pill opens Insights live feeds
+  // Live weather pill opens Pulse live feeds cleanly (exiting any drill-down)
   if (el.btnWeatherPill) {
     el.btnWeatherPill.addEventListener('click', () => {
+      state.selectedHome = false;
+      state.selectedZoneId = null;
+      state.selectedSpotId = null;
+      state.selectedAreaTypeId = null;
+      state.zoneActivityFilter = null;
       state.sidebarTab = 'insights';
       if (isMobileViewport()) state.mobileSheet = 'zones';
+      if (el.panelScroll) el.panelScroll.scrollTop = 0;
       render();
     });
   }
@@ -2088,11 +2159,41 @@ function bindEvents() {
 
   el.tabZones.addEventListener('click', () => { state.sidebarTab = 'zones'; render(); });
   if (el.tabVetted) el.tabVetted.addEventListener('click', () => { state.sidebarTab = 'vetted'; render(); });
-  el.tabAreas.addEventListener('click', () => { state.sidebarTab = 'areas'; render(); });
   el.tabInsights.addEventListener('click', () => { state.sidebarTab = 'insights'; render(); });
 
+  if (el.sidebarDrillBar) {
+    el.sidebarDrillBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-drill-action]');
+      if (!btn) return;
+      const act = btn.dataset.drillAction;
+      if (act === 'back-zone') {
+        state.selectedSpotId = null;
+        state.selectedVettedId = null;
+        if (el.panelScroll) el.panelScroll.scrollTop = 0;
+        render();
+      } else if (act === 'clear-area') {
+        toggleAreaTypeFilter('all');
+        if (el.panelScroll) el.panelScroll.scrollTop = 0;
+      } else {
+        callbacks.onClearSelection();
+        if (el.panelScroll) el.panelScroll.scrollTop = 0;
+      }
+    });
+  }
+
   if (el.vettedPanel) {
+    el.vettedPanel.addEventListener('input', (e) => {
+      if (e.target && e.target.id === 'vetted-search-input') {
+        state.vettedSearch = e.target.value;
+        renderVettedResultsOnly();
+      }
+    });
     el.vettedPanel.addEventListener('click', (e) => {
+      if (e.target.closest('[data-action="clear-search"]')) {
+        state.vettedSearch = '';
+        render();
+        return;
+      }
       const catBtn = e.target.closest('[data-vetted-cat]');
       if (catBtn) {
         state.vettedCategory = catBtn.dataset.vettedCat;
@@ -2159,10 +2260,20 @@ function bindEvents() {
   });
 
   el.zonesList.addEventListener('click', (e) => {
+    const qCat = e.target.closest('[data-quick-cat]');
+    if (qCat) {
+      state.vettedCategory = qCat.dataset.quickCat;
+      state.vettedZone = 'all';
+      state.sidebarTab = 'vetted';
+      if (el.panelScroll) el.panelScroll.scrollTop = 0;
+      render();
+      return;
+    }
     const card = e.target.closest('[data-zone-card]');
     if (!card) return;
     const zoneId = card.dataset.zoneCard;
     callbacks.onSelectZone(zoneId, { fromSidebar: true });
+    if (el.panelScroll) el.panelScroll.scrollTop = 0;
   });
 
   if (el.zoneFocusBanner) {
@@ -2198,16 +2309,7 @@ function bindEvents() {
     });
   }
 
-  el.areasList.addEventListener('click', (e) => {
-    const spotFocus = e.target.closest('[data-area-spot]');
-    if (spotFocus) {
-      callbacks.onSelectSpot(spotFocus.dataset.areaSpot);
-      return;
-    }
-    const card = e.target.closest('[data-area-card]');
-    if (!card) return;
-    toggleAreaTypeFilter(card.dataset.areaCard, false);
-  });
+  // Legacy areasList listener removed in favor of Top Spots + Drill-Down sidebar
 
   // Gemini API Key inline setup (stored strictly in localStorage)
   if (el.btnGeminiKey) {
