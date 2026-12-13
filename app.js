@@ -197,6 +197,8 @@ const el = {
   btnSummer: document.getElementById('btn-season-summer'),
   timeSlider: document.getElementById('time-slider'),
   skyBar: document.getElementById('scrubber-sky-bar'),
+  solarMarkers: document.getElementById('solar-markers'),
+  solarDots: document.getElementById('scrubber-solar-dots'),
   presetsRow: document.getElementById('presets-row'),
   briefWindow: document.getElementById('brief-window'),
   briefHeadline: document.getElementById('brief-headline'),
@@ -979,20 +981,75 @@ function updateSkyBar() {
   const s = SEASONS[state.season];
   const minH = 6.0;
   const maxH = 23.5;
-  const pct = (h) => Math.max(0, Math.min(100, ((h - minH) / (maxH - minH)) * 100)).toFixed(1);
-  const sr = pct(s.sunrise);
-  const ss = pct(s.sunset);
-  const duskEnd = pct(s.duskEnd);
+  const pctNum = (h) => Math.max(0, Math.min(100, ((h - minH) / (maxH - minH)) * 100));
+  const srH = s.sunrise;
+  const ssH = s.sunset;
+  const peakH = (srH + ssH) / 2;
+
+  const sr = pctNum(srH);
+  const peak = pctNum(peakH);
+  const ss = pctNum(ssH);
+  const duskEnd = pctNum(s.duskEnd);
 
   el.skyBar.style.background = `linear-gradient(90deg,
-    #1e293b 0%,
-    #3b4f78 ${Math.max(0, sr - 4)}%,
-    #f59e0b ${sr}%,
-    #7dd3fc ${Math.min(100, Number(sr) + 9)}%,
-    #38bdf8 ${Math.max(0, ss - 10)}%,
-    #f97316 ${ss}%,
-    #4c1d95 ${duskEnd}%,
+    #111827 0%,
+    #312e81 ${Math.max(0, sr - 5).toFixed(1)}%,
+    #f59e0b ${sr.toFixed(1)}%,
+    #7dd3fc ${Math.min(100, sr + 8).toFixed(1)}%,
+    #fde047 ${peak.toFixed(1)}%,
+    #38bdf8 ${Math.max(0, ss - 9).toFixed(1)}%,
+    #f97316 ${ss.toFixed(1)}%,
+    #581c87 ${duskEnd.toFixed(1)}%,
     #0f172a 100%)`;
+
+  if (el.solarDots) {
+    el.solarDots.innerHTML = `
+      <span class="solar-track-dot" style="left:${sr.toFixed(1)}%; background:#f59e0b;" title="Sunrise ${formatHour(srH)}"></span>
+      <span class="solar-track-dot" style="left:${peak.toFixed(1)}%; background:#fde047;" title="Peak Sun ${formatHour(peakH)}"></span>
+      <span class="solar-track-dot" style="left:${ss.toFixed(1)}%; background:#f97316;" title="Sunset ${formatHour(ssH)}"></span>
+    `;
+  }
+
+  if (el.solarMarkers) {
+    // Clamp badge centers so labels never clip off left/right edges (even in Summer when sunrise is 06:18 or sunset is 21:21)
+    const srLeft = Math.max(12, Math.min(28, sr));
+    const ssLeft = Math.max(66, Math.min(88, ss));
+    const peakLeft = Math.max(srLeft + 24, Math.min(ssLeft - 24, peak));
+
+    const nearSr = Math.abs(state.hour - srH) <= 0.6;
+    const nearPeak = Math.abs(state.hour - peakH) <= 0.85;
+    const nearSs = Math.abs(state.hour - ssH) <= 0.6;
+
+    // SVG smooth solar altitude arc rising at Sunrise, cresting at Peak Sun, dipping at Sunset
+    const arcPath = `M ${sr.toFixed(1)} 33 Q ${peak.toFixed(1)} -10 ${ss.toFixed(1)} 33`;
+    const areaPath = `${arcPath} L ${ss.toFixed(1)} 35 L ${sr.toFixed(1)} 35 Z`;
+
+    el.solarMarkers.innerHTML = `
+      <svg class="solar-arc-svg" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="solarArcFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#facc15" stop-opacity="0.34" />
+            <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.02" />
+          </linearGradient>
+        </defs>
+        <line x1="0" y1="33" x2="100" y2="33" stroke="currentColor" stroke-opacity="0.16" stroke-dasharray="1.5 1.5" stroke-width="0.6" />
+        <path d="${areaPath}" fill="url(#solarArcFill)" />
+        <path d="${arcPath}" fill="none" stroke="#f59e0b" stroke-opacity="0.78" stroke-width="1.3" vector-effect="non-scaling-stroke" />
+        <line x1="${sr.toFixed(1)}" y1="20" x2="${sr.toFixed(1)}" y2="36" stroke="#f59e0b" stroke-opacity="0.7" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+        <line x1="${peak.toFixed(1)}" y1="18" x2="${peak.toFixed(1)}" y2="36" stroke="#eab308" stroke-opacity="0.78" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+        <line x1="${ss.toFixed(1)}" y1="20" x2="${ss.toFixed(1)}" y2="36" stroke="#f97316" stroke-opacity="0.75" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+      </svg>
+      <button type="button" class="solar-pin is-sunrise ${nearSr ? 'is-near' : ''}" style="left:${srLeft.toFixed(1)}%;" data-solar-hour="${srH.toFixed(2)}" title="Jump to Sunrise (${formatHour(srH)})">
+        <span>🌅</span><span class="solar-pin-lbl">Sunrise</span><span class="solar-pin-time">${formatHour(srH)}</span>
+      </button>
+      <button type="button" class="solar-pin is-peak ${nearPeak ? 'is-near' : ''}" style="left:${peakLeft.toFixed(1)}%;" data-solar-hour="${peakH.toFixed(2)}" title="Jump to Peak Sun / Solar Noon (${formatHour(peakH)})">
+        <span>☀️</span><span class="solar-pin-lbl">Peak</span><span class="solar-pin-time">${formatHour(peakH)}</span>
+      </button>
+      <button type="button" class="solar-pin is-sunset ${nearSs ? 'is-near' : ''}" style="left:${ssLeft.toFixed(1)}%;" data-solar-hour="${ssH.toFixed(2)}" title="Jump to Sunset (${formatHour(ssH)})">
+        <span>🌇</span><span class="solar-pin-lbl">Sunset</span><span class="solar-pin-time">${formatHour(ssH)}</span>
+      </button>
+    `;
+  }
 }
 
 function getEvaluations() {
@@ -1842,6 +1899,18 @@ function bindEvents() {
     state.hour = parseFloat(e.target.value);
     render();
   });
+
+  if (el.solarMarkers) {
+    el.solarMarkers.addEventListener('click', (e) => {
+      const pin = e.target.closest('[data-solar-hour]');
+      if (!pin) return;
+      stopPlayback();
+      exitLiveMode();
+      const raw = parseFloat(pin.dataset.solarHour);
+      state.hour = Math.max(6.0, Math.min(23.5, Math.round(raw * 4) / 4));
+      render();
+    });
+  }
 
   el.btnPlay.addEventListener('click', togglePlayback);
 
