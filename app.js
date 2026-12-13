@@ -14,7 +14,7 @@ import {
   getTimeBrief,
   formatHour,
   formatHour12
-} from './data.js?v=14';
+} from './data.js?v=17';
 import {
   WEEKDAYS,
   VIBE_OPTIONS,
@@ -29,7 +29,7 @@ import {
   getSpotHeatInfo,
   getZoneSparkline,
   ZONE_TELEMETRY
-} from './concierge.js?v=14';
+} from './concierge.js?v=17';
 import {
   liveProviders,
   fetchAllLiveProviders,
@@ -41,13 +41,13 @@ import {
   buildGoogleMapsMultiStopUrl,
   buildGoogleStreetViewUrl,
   buildAppleMapsDirectionsUrl
-} from './providers.js?v=14';
+} from './providers.js?v=17';
 import {
   getSavedGeminiKey,
   saveGeminiKey,
   hasGeminiKey,
   askGeminiConcierge
-} from './gemini-chat.js?v=14';
+} from './gemini-chat.js?v=17';
 import {
   VETTED_CATEGORIES,
   VETTED_SPOTS,
@@ -55,9 +55,9 @@ import {
   getVettedForZone,
   getVettedNearSpot,
   buildVettedGoogleMapsUrl
-} from './vetted-spots.js?v=14';
-import { IllustratedMap } from './map-illustrated.js?v=14';
-import { LiveStreetMap } from './map-leaflet.js?v=14';
+} from './vetted-spots.js?v=17';
+import { IllustratedMap } from './map-illustrated.js?v=17';
+import { LiveStreetMap } from './map-leaflet.js?v=17';
 
 const initialLive = getBarcelonaLiveTime();
 const isEmbeddedPhone = new URLSearchParams(window.location.search).get('embedded') === 'phone';
@@ -120,8 +120,9 @@ const ENERGY_LABELS = { 1: 'Very Chill', 2: 'Easygoing', 3: 'Balanced', 4: 'Acti
 const CROWD_LABELS = { 1: 'Quiet Only', 2: 'Low Friction', 3: 'Moderate', 4: 'Lively', 5: 'Love Buzz' };
 const TRANSIT_LABELS = { 1: 'Right Here', 2: 'Nearby', 3: 'Short Ride', 4: 'Hill / Outer', 5: 'Worth Trek' };
 
-const ACTIVITY_ORDER = ['tourist', 'culture', 'shopping', 'dining', 'parks', 'active'];
+const ACTIVITY_ORDER = ['coffee', 'dining', 'tourist', 'culture', 'shopping', 'parks', 'active'];
 const ACTIVITY_EMOJI = {
+  coffee: '☕',
   tourist: '🏛️',
   culture: '🎭',
   shopping: '🛍️',
@@ -1125,7 +1126,8 @@ function renderZonesList(evaluations, heatRankings) {
     `;
   }).join('');
 
-  const quickCats = VETTED_CATEGORIES.filter(c => c.id !== 'all' && c.id !== 'coffee');
+  const quickCatOrder = ['coffee', 'restaurants', 'drinking', 'culture', 'shopping', 'tourist', 'parks', 'all'];
+  const quickCats = quickCatOrder.map(id => VETTED_CATEGORIES.find(c => c.id === id)).filter(Boolean);
   const quickGridHtml = `
     <div class="explore-section-head">
       <span>Jump Straight to Top Spots</span>
@@ -1133,12 +1135,12 @@ function renderZonesList(evaluations, heatRankings) {
     </div>
     <div class="quick-cat-grid">
       ${quickCats.map(c => {
-        const cnt = VETTED_SPOTS.filter(v => v.category === c.id).length;
+        const cnt = c.id === 'all' ? VETTED_SPOTS.length : VETTED_SPOTS.filter(v => v.category === c.id).length;
         return `
           <button type="button" class="quick-cat-tile" style="--qc-color:${c.color};" data-quick-cat="${c.id}">
             <span class="quick-cat-ico">${c.emoji}</span>
             <div>
-              <div class="quick-cat-name">${c.label}</div>
+              <div class="quick-cat-name">${c.id === 'all' ? 'All Top Spots' : c.label}</div>
               <div class="quick-cat-sub">${cnt} Google Maps picks</div>
             </div>
           </button>

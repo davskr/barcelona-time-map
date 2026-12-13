@@ -10,7 +10,7 @@ import {
   evaluateAreaType,
   getDaylightState,
   formatHour
-} from './data.js?v=14';
+} from './data.js?v=17';
 
 export const WEEKDAYS = [
   { idx: 0, short: 'Mon', full: 'Monday', dayType: 'workweek' },
@@ -24,8 +24,9 @@ export const WEEKDAYS = [
 
 export const VIBE_OPTIONS = [
   { id: 'any', label: 'Surprise Me' },
-  { id: 'decompress', label: 'Decompress' },
+  { id: 'coffee', label: '☕ Coffee' },
   { id: 'eat', label: 'Eat & Drink' },
+  { id: 'decompress', label: 'Decompress' },
   { id: 'move', label: 'Move / Walk' },
   { id: 'explore', label: 'Culture / Sights' },
   { id: 'shop', label: 'Shop / Errands' }
@@ -86,7 +87,15 @@ export const TRANSIT_FROM_LA_PAU = {
   'mirablau-terrace': { mins: 38, route: 'L2 → FGC Av. Tibidabo + 196', line: 'FGC' },
   'mirador-montjuic-castle': { mins: 30, route: 'L2 Paral·lel + Funicular', line: 'L2' },
   'salts-montjuic': { mins: 26, route: 'L2 Paral·lel + Funicular', line: 'L2' },
-  'anella-olimpica-loop': { mins: 28, route: 'L2 Paral·lel + Funicular', line: 'L2' }
+  'anella-olimpica-loop': { mins: 28, route: 'L2 Paral·lel + Funicular', line: 'L2' },
+  'coffee-poblenou-roasters': { mins: 14, route: 'L4 Llacuna / Poblenou', line: 'L4' },
+  'coffee-born-lab': { mins: 18, route: 'L4 Urquinaona / Jaume I', line: 'L4' },
+  'coffee-gracia-slowmov': { mins: 23, route: 'L4 Joanic (direct)', line: 'L4' },
+  'coffee-sant-antoni': { mins: 21, route: 'L2 Sant Antoni (direct)', line: 'L2' },
+  'coffee-barceloneta-baluard': { mins: 21, route: 'L4 Barceloneta (direct)', line: 'L4' },
+  'coffee-glories-threemarks': { mins: 13, route: 'L2 Monumental / Glòries', line: 'L2' },
+  'coffee-montjuic-miro': { mins: 27, route: 'L2 Paral·lel + Funicular', line: 'L2' },
+  'coffee-sarria-foix': { mins: 35, route: 'L2 → FGC Sarrià', line: 'FGC' }
 };
 
 export function getTransitFromLaPau(spotId) {
@@ -178,7 +187,15 @@ const SPOT_PROFILES = {
   'mirablau-terrace': { energy: 2, buzz: 3, solo: 3, friends: 5, date: 5, vibes: ['eat', 'decompress'] },
   'mirador-montjuic-castle': { energy: 3, buzz: 3, solo: 4, friends: 4, date: 5, vibes: ['explore', 'move'] },
   'salts-montjuic': { energy: 1, buzz: 2, solo: 4, friends: 5, date: 5, vibes: ['eat', 'decompress'] },
-  'anella-olimpica-loop': { energy: 4, buzz: 1, solo: 5, friends: 4, date: 3, vibes: ['move'] }
+  'anella-olimpica-loop': { energy: 4, buzz: 1, solo: 5, friends: 4, date: 3, vibes: ['move'] },
+  'coffee-poblenou-roasters': { energy: 2, buzz: 2, solo: 5, friends: 4, date: 4, vibes: ['coffee', 'decompress'] },
+  'coffee-born-lab': { energy: 2, buzz: 3, solo: 5, friends: 4, date: 4, vibes: ['coffee', 'explore'] },
+  'coffee-gracia-slowmov': { energy: 1, buzz: 2, solo: 5, friends: 4, date: 4, vibes: ['coffee', 'decompress'] },
+  'coffee-sant-antoni': { energy: 2, buzz: 3, solo: 4, friends: 5, date: 4, vibes: ['coffee', 'eat'] },
+  'coffee-barceloneta-baluard': { energy: 2, buzz: 3, solo: 5, friends: 4, date: 3, vibes: ['coffee', 'move'] },
+  'coffee-glories-threemarks': { energy: 1, buzz: 2, solo: 5, friends: 3, date: 3, vibes: ['coffee', 'decompress'] },
+  'coffee-montjuic-miro': { energy: 1, buzz: 1, solo: 5, friends: 3, date: 4, vibes: ['coffee', 'decompress'] },
+  'coffee-sarria-foix': { energy: 2, buzz: 2, solo: 4, friends: 4, date: 4, vibes: ['coffee', 'eat'] }
 };
 
 export function getConciergeRecommendations(params) {

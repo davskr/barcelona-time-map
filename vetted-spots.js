@@ -12,14 +12,15 @@ export const VETTED_CATEGORIES = [
   { id: 'parks', label: 'Parks', emoji: '🌿', color: '#10b981' }
 ];
 
-// Maps zone activity filter ids ('dining', 'culture', etc.) to vetted categories
+// Maps zone activity filter ids ('dining', 'coffee', 'culture', etc.) to vetted categories
 export const ACTIVITY_TO_VETTED = {
-  dining: ['restaurants', 'drinking', 'coffee'],
+  dining: ['restaurants', 'drinking'],
+  coffee: ['coffee'],
   culture: ['culture'],
   shopping: ['shopping'],
   tourist: ['tourist'],
   parks: ['parks'],
-  active: ['parks', 'drinking', 'restaurants']
+  active: ['parks', 'coffee', 'restaurants']
 };
 
 export const VETTED_SPOTS = [
@@ -179,6 +180,32 @@ export const VETTED_SPOTS = [
     lng: 2.1967,
     mapsQuery: 'Peix Olimpic Frank Gehry, Passeig Maritim de la Barceloneta, Barcelona',
     why: 'Shimmering golden bronze fish sculpture glowing in late afternoon sun right beneath Hotel Arts.'
+  },
+  {
+    id: 'v-baluard-barceloneta',
+    name: 'Baluard Barceloneta (Bakery & Coffee)',
+    barri: 'Barceloneta',
+    zone: 'A',
+    category: 'coffee',
+    price: '€',
+    bestWindow: 'Early Morning',
+    lat: 41.3796,
+    lng: 2.1895,
+    mapsQuery: 'Baluard Barceloneta, Carrer del Baluard 38, Barcelona',
+    why: 'Anna Bellsolà’s legendary wood-fired sourdough bakery & brisk morning espresso counter two blocks from the sand.'
+  },
+  {
+    id: 'v-surf-house-coffee',
+    name: 'Brew & Beach Espresso · Barceloneta',
+    barri: 'Barceloneta Seafront',
+    zone: 'A',
+    category: 'coffee',
+    price: '€',
+    bestWindow: 'Post-Run Morning',
+    lat: 41.3782,
+    lng: 2.1920,
+    mapsQuery: 'Surf House Barcelona, Carrer de l Almirall Aixada 22, Barcelona',
+    why: 'Breezy oceanfront terrace right on Sant Miquel beach for post-run flat whites, iced matcha, and breakfast bowls.'
   },
 
   // ================= ZONE B — DOWNTOWN (Eixample, El Born, Barri Gòtic, El Raval) =================
@@ -468,6 +495,58 @@ export const VETTED_SPOTS = [
     mapsQuery: 'Nomad Coffee Lab & Shop, Passatge Sert 12, Barcelona',
     why: 'Pioneering Barcelona specialty coffee roaster tucked down a peaceful modernist alleyway off Urquinaona.'
   },
+  {
+    id: 'v-satans-coffee',
+    name: 'Satan’s Coffee Corner',
+    barri: 'Barri Gòtic',
+    zone: 'B',
+    category: 'coffee',
+    price: '€€',
+    bestWindow: 'Morning / Midday',
+    lat: 41.3827,
+    lng: 2.1753,
+    mapsQuery: 'Satan s Coffee Corner, Carrer de l Arc de Sant Ramon del Call 11, Barcelona',
+    why: 'Cult Gòtic espresso bar pairing Right Side specialty beans with bold Japanese-inspired morning plates.'
+  },
+  {
+    id: 'v-el-magnifico',
+    name: 'Cafès El Magnífico',
+    barri: 'El Born',
+    zone: 'B',
+    category: 'coffee',
+    price: '€',
+    bestWindow: 'Morning / Afternoon',
+    lat: 41.3842,
+    lng: 2.1806,
+    mapsQuery: 'Cafes El Magnifico, Carrer de l Argenteria 64, Barcelona',
+    why: 'Barcelona’s beloved 1919 family specialty roaster — grab a standing espresso or whole single-origin beans.'
+  },
+  {
+    id: 'v-morrow-coffee',
+    name: 'Morrow Coffee',
+    barri: 'Eixample Esquerra',
+    zone: 'B',
+    category: 'coffee',
+    price: '€',
+    bestWindow: 'Morning / Afternoon',
+    lat: 41.3770,
+    lng: 2.1526,
+    mapsQuery: 'Morrow Coffee, Av. Gran Via de les Corts Catalanes 403, Barcelona',
+    why: 'Serene minimalist house-roaster near Rocafort & Pl. Espanya known for precision V60 pour-overs and silky flat whites.'
+  },
+  {
+    id: 'v-hofmann-pastisseria',
+    name: 'Pastisseria Hofmann (Croissants & Coffee)',
+    barri: 'El Born',
+    zone: 'B',
+    category: 'coffee',
+    price: '€',
+    bestWindow: 'Morning',
+    lat: 41.3849,
+    lng: 2.1822,
+    mapsQuery: 'Pastisseria Hofmann, Carrer dels Flassaders 44, Barcelona',
+    why: 'Famous Michelin-pedigree bakery serving Barcelona’s most iconic mascarpone croissants alongside morning espresso.'
+  },
 
   // ================= ZONE C — VILLAGES (Gràcia, Sant Antoni, Poblenou, Poble-sec, Sarrià, El Clot) =================
   {
@@ -717,6 +796,84 @@ export const VETTED_SPOTS = [
     mapsQuery: 'SlowMov, Carrer de Luis Antunez 18, Barcelona',
     why: 'Beloved Gràcia micro-roastery serving precision pour-overs and silky flat whites on a quiet side street.'
   },
+  {
+    id: 'v-nomad-frutas',
+    name: 'Nomad Frutas Selectas (Roasters’ Home)',
+    barri: 'Poblenou',
+    zone: 'C',
+    category: 'coffee',
+    price: '€',
+    bestWindow: 'Morning / Midday',
+    lat: 41.3983,
+    lng: 2.1959,
+    mapsQuery: 'Nomad Frutas Selectas, Carrer de Pujades 95, Barcelona',
+    why: 'Nomad’s flagship industrial roastery & tasting bar in Poblenou — 14 min direct on L4 from La Pau.'
+  },
+  {
+    id: 'v-espai-joliu',
+    name: 'Espai Joliu',
+    barri: 'Poblenou',
+    zone: 'C',
+    category: 'coffee',
+    price: '€€',
+    bestWindow: 'Morning / Afternoon',
+    lat: 41.3991,
+    lng: 2.1973,
+    mapsQuery: 'Espai Joliu, Carrer de Badajoz 95, Barcelona',
+    why: 'Plant-filled industrial loft combining specialty Nomad coffee, independent magazines, ceramics, and homemade cakes.'
+  },
+  {
+    id: 'v-hidden-coffee',
+    name: 'Hidden Coffee Roasters',
+    barri: 'Les Corts',
+    zone: 'C',
+    category: 'coffee',
+    price: '€',
+    bestWindow: 'Morning / Midday',
+    lat: 41.3894,
+    lng: 2.1342,
+    mapsQuery: 'Hidden Coffee Roasters, Carrer de Constanca, Les Corts, Barcelona',
+    why: 'One of Spain’s most acclaimed specialty roasters — clean scandi-style espresso bar steps from L’Illa Diagonal.'
+  },
+  {
+    id: 'v-syra-gracia',
+    name: 'Syra Coffee (Gràcia Flagship)',
+    barri: 'Gràcia',
+    zone: 'C',
+    category: 'coffee',
+    price: '€',
+    bestWindow: 'Morning Walk',
+    lat: 41.4020,
+    lng: 2.1597,
+    mapsQuery: 'Syra Coffee, Carrer de Siracusa 13, Barcelona',
+    why: 'The tiny original 2015 storefront that launched Barcelona’s favorite grab-and-go specialty espresso & banana bread.'
+  },
+  {
+    id: 'v-cafe-cometa',
+    name: 'Café Cometa',
+    barri: 'Sant Antoni',
+    zone: 'C',
+    category: 'coffee',
+    price: '€',
+    bestWindow: 'Morning / Afternoon',
+    lat: 41.3774,
+    lng: 2.1628,
+    mapsQuery: 'Cafe Cometa, Carrer del Parlament 20, Barcelona',
+    why: 'Sunlit Sant Antoni neighborhood staple serving smooth specialty lattes, cold brew, and carrot cake on Parlament.'
+  },
+  {
+    id: 'v-origo-bakery',
+    name: 'Origo Bakery (Sourdough & Coffee)',
+    barri: 'Gràcia',
+    zone: 'C',
+    category: 'coffee',
+    price: '€',
+    bestWindow: 'Morning',
+    lat: 41.4034,
+    lng: 2.1583,
+    mapsQuery: 'Origo Bakery, Carrer de Milà i Fontanals 9, Barcelona',
+    why: 'Cult Scandinavian-Catalan bakery famed for cardamom buns, country loaves, and dialed-in specialty espresso.'
+  },
 
   // ================= ZONE D — HIGH GROUND (Collserola, Tibidabo, Bunkers) =================
   {
@@ -796,6 +953,19 @@ export const VETTED_SPOTS = [
     lng: 2.1095,
     mapsQuery: 'Carretera de les Aigues, Collserola, Barcelona',
     why: 'Flat 9km dirt balcony trail tracing the mountainside with non-stop Mediterranean & skyline views.'
+  },
+  {
+    id: 'v-foix-sarria',
+    name: 'Foix de Sarrià (Historic Pastries & Coffee)',
+    barri: 'Upper Sarrià',
+    zone: 'D',
+    category: 'coffee',
+    price: '€€',
+    bestWindow: 'Weekend Pre-Hike',
+    lat: 41.4004,
+    lng: 2.1214,
+    mapsQuery: 'Foix de Sarria, Placa de Sarria 12, Barcelona',
+    why: 'Iconic 1886 modernist patisserie & espresso bar at the gateway to Collserola hikes — legendary xuixos & croissants.'
   },
 
   // ================= ZONE E — PARKS (Montjuïc, Ciutadella, Park Güell Buffer, Horta) =================
@@ -928,6 +1098,32 @@ export const VETTED_SPOTS = [
     lng: 2.1860,
     mapsQuery: 'Parc de la Ciutadella, Passeig de Picasso 21, Barcelona',
     why: 'Grand 19th-century ornamental fountain, boating lake & palm lawns — direct 17 min ride on L4 from La Pau.'
+  },
+  {
+    id: 'v-brew-coffee',
+    name: 'Brew Coffee (Arc de Triomf / Ciutadella)',
+    barri: 'Ciutadella Edge',
+    zone: 'E',
+    category: 'coffee',
+    price: '€',
+    bestWindow: 'Morning / Midday',
+    lat: 41.3941,
+    lng: 2.1773,
+    mapsQuery: 'Brew Coffee, Carrer de Roger de Flor 102, Barcelona',
+    why: 'Warm neighborhood specialty coffee bar minutes from Arc de Triomf & Parc de la Ciutadella — ideal pre-park flat white.'
+  },
+  {
+    id: 'v-miro-cafe',
+    name: 'Fundació Miró Courtyard Café',
+    barri: 'Montjuïc',
+    zone: 'E',
+    category: 'coffee',
+    price: '€€',
+    bestWindow: 'Midday Refuge',
+    lat: 41.3686,
+    lng: 2.1599,
+    mapsQuery: 'Fundacio Joan Miro Cafe, Parc de Montjuic, Barcelona',
+    why: 'Tranquil white modernist courtyard espresso & lunch pause shaded by Montjuïc olive trees.'
   }
 ];
 

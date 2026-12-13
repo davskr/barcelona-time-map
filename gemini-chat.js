@@ -1,9 +1,9 @@
 // Real Google Gemini 2.5 Flash (Thinking Mode) Chat Client + Local Reasoning Fallback
 // Stores API key strictly in browser localStorage (never committed to repo).
 
-import { SPOTS, ZONES, AREA_TYPES, HOME_LOCATION, SEASONS, formatHour } from './data.js?v=14';
-import { getTransitFromLaPau, handlePlanConversation, WEEKDAYS } from './concierge.js?v=14';
-import { liveProviders, getNearbyBicingSummary } from './providers.js?v=14';
+import { SPOTS, ZONES, AREA_TYPES, HOME_LOCATION, SEASONS, formatHour } from './data.js?v=17';
+import { getTransitFromLaPau, handlePlanConversation, WEEKDAYS } from './concierge.js?v=17';
+import { liveProviders, getNearbyBicingSummary } from './providers.js?v=17';
 
 const STORAGE_KEY = 'bcn_map_gemini_api_key';
 const MODEL_ID = 'gemini-2.5-flash';

@@ -97,6 +97,15 @@ export const AREA_TYPES = [
     description: 'Square-side tapas, neighborhood bistros, vermouth terraces, and wine bars.'
   },
   {
+    id: 'coffee',
+    label: 'Coffee',
+    fullLabel: 'Specialty Coffee & Bakeries',
+    color: '#b45309',
+    bgSoft: 'rgba(180, 83, 9, 0.24)',
+    icon: 'coffee',
+    description: 'Third-wave micro-roasters, pour-over bars, sunlit café terraces, and artisan sourdough bakeries.'
+  },
+  {
     id: 'shopping',
     label: 'Shopping',
     fullLabel: 'Shopping & Boulevards',
@@ -338,6 +347,42 @@ export const AREA_DISTRICTS = [
     elevation: 38,
     polygon: [
       [41.4045, 2.0990], [41.4095, 2.0965], [41.4335, 2.1380], [41.4280, 2.1425]
+    ]
+  },
+  {
+    id: 'dist-coffee-poblenou',
+    type: 'coffee',
+    name: 'Poblenou Roastery Belt (Nomad & Espai Joliu)',
+    clusterLabel: 'Poblenou Coffee Belt',
+    labelPos: [41.3992, 2.1965],
+    note: 'Warehouse micro-roasters & plant-filled cafés — 13 min L4 from La Pau',
+    elevation: 4,
+    polygon: [
+      [41.3955, 2.1920], [41.4025, 2.1925], [41.4028, 2.2020], [41.3960, 2.2015]
+    ]
+  },
+  {
+    id: 'dist-coffee-born',
+    type: 'coffee',
+    name: 'El Born & Gòtic Espresso Quarter',
+    clusterLabel: 'Born Coffee Quarter',
+    labelPos: [41.3860, 2.1785],
+    note: 'Nomad Coffee Lab, Cafès El Magnífico, Satan’s & Hofmann pastries',
+    elevation: 5,
+    polygon: [
+      [41.3818, 2.1740], [41.3895, 2.1755], [41.3890, 2.1830], [41.3815, 2.1820]
+    ]
+  },
+  {
+    id: 'dist-coffee-gracia',
+    type: 'coffee',
+    name: 'Gràcia & Sant Antoni Micro-Roasters',
+    clusterLabel: 'Gràcia Coffee Pocket',
+    labelPos: [41.4025, 2.1575],
+    note: 'SlowMov, Syra Flagship, Origo Bakery & calm sunlit plaza mornings',
+    elevation: 10,
+    polygon: [
+      [41.3995, 2.1525], [41.4058, 2.1535], [41.4055, 2.1620], [41.3995, 2.1610]
     ]
   }
 ];
@@ -1675,6 +1720,135 @@ export const SPOTS = [
     crowdSensitive: false,
     vibe: 'Wide traffic-calmed esplanades wrapping Estadi Olímpic, Calatrava Tower, and pine-shaded Montjuïc roads.',
     tip: 'Great gentle-grade hill run when you want elevation without trekking all the way to Collserola.'
+  },
+  // Dedicated Specialty Coffee & Bakery Map Hubs across Zones A–E
+  {
+    id: 'coffee-poblenou-roasters',
+    zone: 'C',
+    areaType: 'coffee',
+    name: 'Poblenou Roastery Belt (Nomad & Joliu)',
+    lat: 41.3988,
+    lng: 2.1965,
+    elevation: 4,
+    tag: 'Flagship Roasters & Plant Cafés',
+    bestTime: { dayType: 'weekend', hour: 9.5 },
+    bestLabel: 'Morning Espresso & Pour-Over',
+    litAtNight: false,
+    crowdSensitive: false,
+    vibe: 'Barcelona’s third-wave coffee epicenter — converted industrial lofts roasting single-origin beans steps from Poblenou.',
+    tip: 'Only 14 min direct on L4 from La Pau; hit Nomad Frutas Selectas then walk 3 minutes to Espai Joliu.'
+  },
+  {
+    id: 'coffee-born-lab',
+    zone: 'B',
+    areaType: 'coffee',
+    name: 'El Born & Gòtic Espresso Trail',
+    lat: 41.3865,
+    lng: 2.1795,
+    elevation: 5,
+    tag: 'Iconic Specialty Coffee Alleyways',
+    bestTime: { dayType: 'workweek', hour: 9.0 },
+    bestLabel: 'Crisp Morning Espresso Run',
+    litAtNight: false,
+    crowdSensitive: true,
+    vibe: 'Home to Nomad Coffee Lab, 1919 roaster Cafès El Magnífico, Satan’s Coffee Corner, and Hofmann croissants.',
+    tip: 'Go before 11:00 AM to enjoy Passatge Sert and Carrer de l’Argenteria before midday foot traffic builds.'
+  },
+  {
+    id: 'coffee-gracia-slowmov',
+    zone: 'C',
+    areaType: 'coffee',
+    name: 'Gràcia Micro-Roasters & Origo',
+    lat: 41.4027,
+    lng: 2.1579,
+    elevation: 11,
+    tag: 'Village Micro-Roasters & Sourdough',
+    bestTime: { dayType: 'weekend', hour: 10.0 },
+    bestLabel: 'Slow Village Coffee Morning',
+    litAtNight: false,
+    crowdSensitive: false,
+    vibe: 'Neighborhood specialty staples like SlowMov, Syra Flagship, and Origo sourdough bakery tucked onto calm Gràcia lanes.',
+    tip: 'Grab a pour-over at SlowMov and a cardamom bun at Origo, then sit in Plaça del Diamant.'
+  },
+  {
+    id: 'coffee-sant-antoni',
+    zone: 'C',
+    areaType: 'coffee',
+    name: 'Carrer del Parlament · Coffee Strip',
+    lat: 41.3774,
+    lng: 2.1628,
+    elevation: 5,
+    tag: 'Sunlit Café Terraces & Brunch',
+    bestTime: { dayType: 'weekend', hour: 10.5 },
+    bestLabel: 'Sunny Mid-Morning Café Crawl',
+    litAtNight: false,
+    crowdSensitive: false,
+    vibe: 'Sant Antoni’s pedestrian-friendly café boulevard anchored by Café Cometa, Federal, and Departure Coffee.',
+    tip: 'Direct L2 ride from La Pau straight to Sant Antoni station — effortless weekend coffee ritual.'
+  },
+  {
+    id: 'coffee-barceloneta-baluard',
+    zone: 'A',
+    areaType: 'coffee',
+    name: 'Barceloneta Morning Espresso & Baluard',
+    lat: 41.3796,
+    lng: 2.1895,
+    elevation: 2,
+    tag: 'Seaside Artisan Bakery & Flat Whites',
+    bestTime: { dayType: 'weekend', hour: 8.5 },
+    bestLabel: 'Post-Run Beach Coffee',
+    litAtNight: false,
+    crowdSensitive: true,
+    vibe: 'Wood-fired sourdough loaves at Baluard and breezy specialty flat whites steps from the morning sand.',
+    tip: 'Pair an empty 8:00 AM Bogatell → Barceloneta run with warm Baluard pastries and espresso.'
+  },
+  {
+    id: 'coffee-glories-threemarks',
+    zone: 'C',
+    areaType: 'coffee',
+    name: 'Three Marks & Fort Pienc Coffee',
+    lat: 41.3976,
+    lng: 2.1812,
+    elevation: 6,
+    tag: 'Minimalist Roaster Near L2',
+    bestTime: { dayType: 'workweek', hour: 9.0 },
+    bestLabel: 'Fastest Specialty Coffee from La Pau',
+    litAtNight: false,
+    crowdSensitive: false,
+    vibe: 'Two-level bright minimalist roastery pouring dialed-in espressos and light-roast filters near Glòries.',
+    tip: 'One of the quickest elite specialty coffee stops from La Pau (13 min L2) with great laptop-friendly upstairs light.'
+  },
+  {
+    id: 'coffee-montjuic-miro',
+    zone: 'E',
+    areaType: 'coffee',
+    name: 'Montjuïc Courtyard & Ciutadella Coffee',
+    lat: 41.3686,
+    lng: 2.1605,
+    elevation: 40,
+    tag: 'Garden Courtyard Espresso',
+    bestTime: { dayType: 'weekend', hour: 11.5 },
+    bestLabel: 'Midday Shaded Garden Coffee',
+    litAtNight: false,
+    crowdSensitive: false,
+    vibe: 'Quiet modernist courtyard coffee at Fundació Miró plus Brew Coffee right beside Arc de Triomf & Ciutadella.',
+    tip: 'Perfect calm midday caffeine pause while dodging peak downtown crowds.'
+  },
+  {
+    id: 'coffee-sarria-foix',
+    zone: 'D',
+    areaType: 'coffee',
+    name: 'Upper Sarrià & Collserola Trailhead Coffee',
+    lat: 41.4048,
+    lng: 2.1214,
+    elevation: 20,
+    tag: 'Pre-Hike Espresso & Historic Pastries',
+    bestTime: { dayType: 'weekend', hour: 8.5 },
+    bestLabel: 'Pre-Hike Fuel Before Collserola',
+    litAtNight: false,
+    crowdSensitive: false,
+    vibe: 'Old-world Catalan pastry houses (Foix de Sarrià) and Turris bakery fuel right below the FGC funicular to Collserola.',
+    tip: 'Grab espresso & croissants here before hopping Peu del Funicular up to Carretera de les Aigües.'
   }
 ];
 
@@ -2216,6 +2390,18 @@ export function evaluateAreaType(areaTypeId, dayType, seasonId, hour) {
         return { status: 'prime', label: 'Prime · Tables Alive', score: 95, note: 'Village plazas (Gràcia, Sant Antoni, Poblenou) and Eixample kitchens are in full rhythm.' };
       }
       return { status: 'good', label: 'Cafés & Bakeries', score: 74, note: 'Easy neighborhood coffee, bakeries, and vermouth prep.' };
+
+    case 'coffee':
+      if (hour >= 7.5 && hour < 12.5) {
+        return { status: 'prime', label: 'Prime · Morning Roasts', score: 97, note: 'Peak Barcelona specialty coffee window — fresh pours at Nomad, Three Marks, SlowMov & Poblenou roasters.' };
+      }
+      if (hour >= 12.5 && hour < 17.5) {
+        return { status: 'prime', label: 'Afternoon Pour-Over', score: 86, note: 'Relaxed afternoon espresso, filter coffee, and pastries across Poblenou, Gràcia, and Sant Antoni.' };
+      }
+      if (hour >= 17.5 && hour < 19.5) {
+        return { status: 'good', label: 'Last Espresso Window', score: 54, note: 'Most specialty coffee shops close between 18:30 and 19:30 — catch a final cortado soon.' };
+      }
+      return { status: 'off-map', label: 'Roasters Closed', score: 20, note: 'Third-wave coffee bars close in the evening; shift into village plazas or cocktail/vermut bars.' };
 
     case 'shopping':
       if (hour < 10.0 || hour >= 21.0) {

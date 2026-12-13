@@ -17,8 +17,8 @@ import {
   HOME_LOCATION,
   GEO_BASEMAP,
   CADENCE_ARCS
-} from './data.js?v=14';
-import { getTransitFromLaPau } from './concierge.js?v=14';
+} from './data.js?v=17';
+import { getTransitFromLaPau } from './concierge.js?v=17';
 
 const ORIGIN_LAT = 41.392;
 const ORIGIN_LNG = 2.168;
@@ -1885,6 +1885,24 @@ export class IllustratedMap {
       ctx.lineTo(x + s * 0.55, y + s * 0.72);
       ctx.moveTo(x - s * 0.85, y + s * 0.78);
       ctx.lineTo(x + s * 0.85, y + s * 0.78);
+      ctx.stroke();
+    } else if (iconType === 'coffee') {
+      // Crisp miniature espresso cup + handle + subtle steam curl
+      ctx.beginPath();
+      ctx.moveTo(x - s * 0.65, y - s * 0.25);
+      ctx.lineTo(x + s * 0.42, y - s * 0.25);
+      ctx.lineTo(x + s * 0.30, y + s * 0.62);
+      ctx.lineTo(x - s * 0.52, y + s * 0.62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x + s * 0.48, y + s * 0.14, s * 0.28, -Math.PI * 0.5, Math.PI * 0.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x - s * 0.35, y - s * 0.55);
+      ctx.lineTo(x - s * 0.22, y - s * 0.92);
+      ctx.moveTo(x + s * 0.10, y - s * 0.55);
+      ctx.lineTo(x + s * 0.22, y - s * 0.92);
       ctx.stroke();
     } else {
       ctx.beginPath();
