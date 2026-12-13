@@ -27,26 +27,19 @@ const COS_LAT = Math.cos((ORIGIN_LAT * Math.PI) / 180);
 const ROT_RAD = (-52 * Math.PI) / 180;
 const COS_R = Math.cos(ROT_RAD);
 const SIN_R = Math.sin(ROT_RAD);
-const WORLD_SCALE = 5900;
+const WORLD_SCALE = 8200;
 
-// Well-spaced primary anchor spots shown as full pins at overview zoom (others appear as subtle dots until zoomed or filtered)
+// Spacious, well-separated anchor pins shown at overview zoom so the city breathes cleanly
 const OVERVIEW_PRIMARY_SPOTS = new Set([
-  'bogatell-promenade',
   'barceloneta-w',
   'mar-bella-forum',
   'el-born',
-  'passeig-de-gracia',
   'sagrada-familia',
   'gracia-plazas',
-  'sant-antoni',
   'poblenou-rambla',
   'sarria-village',
-  'el-clot-square',
   'carretera-aigues',
-  'bunkers-carmel',
-  'montjuic-gardens',
-  'ciutadella-park',
-  'diagonal-mar-park'
+  'montjuic-gardens'
 ]);
 
 export function latLngToWorld([lat, lng]) {
@@ -119,50 +112,50 @@ function buildIllustrativeCityFabric() {
 
   const ciutadellaPoly = ZONES.find(z => z.id === 'E').polygons[1].map(latLngToWorld);
 
-  for (let gx = -128; gx <= 165; gx += 21) {
-    for (let gy = -44; gy <= 112; gy += 21) {
+  for (let gx = -190; gx <= 245; gx += 32) {
+    for (let gy = -68; gy <= 165; gy += 32) {
       if (!pointInPoly(gx, gy, eixampleArea)) continue;
       if (pointInPoly(gx, gy, ciutatVellaPoly)) continue;
       if (pointInPoly(gx, gy, ciutadellaPoly)) continue;
-      if (rand() < 0.08) continue;
+      if (rand() < 0.14) continue;
 
       blocks.push({
         kind: 'eixample',
         wx: gx,
         wy: gy,
-        size: 14.8 + rand() * 1.8,
-        baseZ: gy < -10 ? 4.5 : 2.0,
-        height: 4.0 + rand() * 3.1,
+        size: 16.5 + rand() * 2.2,
+        baseZ: gy < -14 ? 4.5 : 2.0,
+        height: 4.0 + rand() * 3.0,
         warmth: rand(),
         hasWindows: rand() > 0.2
       });
     }
   }
 
-  // 1b. Dense historic Ciutat Vella (Gòtic / Raval / Born) terracotta roofs
+  // 1b. Breathable historic Ciutat Vella (Gòtic / Raval / Born) terracotta roofs
   let cvMinX = Infinity, cvMaxX = -Infinity, cvMinY = Infinity, cvMaxY = -Infinity;
   ciutatVellaPoly.forEach(([x, y]) => {
     if (x < cvMinX) cvMinX = x; if (x > cvMaxX) cvMaxX = x;
     if (y < cvMinY) cvMinY = y; if (y > cvMaxY) cvMaxY = y;
   });
-  for (let gx = cvMinX + 4; gx < cvMaxX - 4; gx += 12) {
-    for (let gy = cvMinY + 4; gy < cvMaxY - 4; gy += 12) {
+  for (let gx = cvMinX + 6; gx < cvMaxX - 6; gx += 19) {
+    for (let gy = cvMinY + 6; gy < cvMaxY - 6; gy += 19) {
       if (!pointInPoly(gx, gy, ciutatVellaPoly)) continue;
-      if (rand() < 0.22) continue;
+      if (rand() < 0.30) continue;
       blocks.push({
         kind: 'oldtown',
-        wx: gx + (rand() - 0.5) * 3.5,
-        wy: gy + (rand() - 0.5) * 3.5,
-        size: 7.8 + rand() * 3.2,
+        wx: gx + (rand() - 0.5) * 4.5,
+        wy: gy + (rand() - 0.5) * 4.5,
+        size: 9.2 + rand() * 3.4,
         baseZ: 1.8,
-        height: 3.6 + rand() * 2.7,
+        height: 3.6 + rand() * 2.5,
         warmth: 0.76 + rand() * 0.24,
         hasWindows: rand() > 0.28
       });
     }
   }
 
-  // 2. Village neighborhoods
+  // 2. Village neighborhoods (airy spacing)
   const villageZone = ZONES.find(z => z.id === 'C');
   villageZone.polygons.forEach((poly, pIdx) => {
     const wPoly = poly.map(latLngToWorld);
@@ -171,17 +164,17 @@ function buildIllustrativeCityFabric() {
       if (x < minX) minX = x; if (x > maxX) maxX = x;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
     });
-    for (let gx = minX + 8; gx < maxX - 8; gx += 18) {
-      for (let gy = minY + 8; gy < maxY - 8; gy += 18) {
+    for (let gx = minX + 12; gx < maxX - 12; gx += 28) {
+      for (let gy = minY + 12; gy < maxY - 12; gy += 28) {
         if (!pointInPoly(gx, gy, wPoly)) continue;
-        if (rand() < 0.24) continue;
+        if (rand() < 0.30) continue;
         blocks.push({
           kind: 'village',
-          wx: gx + (rand() - 0.5) * 3.5,
-          wy: gy + (rand() - 0.5) * 3.5,
-          size: 10 + rand() * 3.5,
+          wx: gx + (rand() - 0.5) * 4.5,
+          wy: gy + (rand() - 0.5) * 4.5,
+          size: 11.5 + rand() * 3.6,
           baseZ: pIdx === 3 ? 11 : 3.2,
-          height: 3.5 + rand() * 2.8,
+          height: 3.5 + rand() * 2.6,
           warmth: 0.55 + rand() * 0.45,
           hasWindows: rand() > 0.24
         });
@@ -426,7 +419,7 @@ export class IllustratedMap {
     this.container = container;
     this.callbacks = callbacks;
 
-    this.camera = { panX: 12, panY: 8, zoom: 1.0, pitch: 0, bearing: 0 };
+    this.camera = { panX: 18, panY: 16, zoom: 1.0, pitch: 0, bearing: 0 };
     this.targetCamera = { ...this.camera };
     this.is3D = false;
     this.lastState = null;
@@ -491,8 +484,8 @@ export class IllustratedMap {
       pts: ml.points.map(latLngToWorld)
     }));
     this.clouds = [
-      { wx: -220, wy: -210, z: 112, r: 44, speed: 0.0042 },
-      { wx: 60, wy: -245, z: 122, r: 54, speed: 0.0034 },
+      { wx: -310, wy: -290, z: 112, r: 54, speed: 0.0046 },
+      { wx: 90, wy: -340, z: 122, r: 64, speed: 0.0038 },
       { wx: 240, wy: -185, z: 106, r: 38, speed: 0.0048 }
     ];
     this.stars = Array.from({ length: 36 }, (_, i) => ({
@@ -565,7 +558,7 @@ export class IllustratedMap {
 
   screenToWorld(sx, sy, cam = this.targetCamera) {
     const isNarrow = this.width < 600;
-    const baseScale = Math.min(this.width / (isNarrow ? 680 : 1040), this.height / (isNarrow ? 720 : 760)) * cam.zoom;
+    const baseScale = Math.min(this.width / (isNarrow ? 760 : 960), this.height / (isNarrow ? 760 : 735)) * cam.zoom;
     const cx = this.width * 0.5;
     const cy = this.height * (isNarrow ? 0.48 : 0.455 + (cam.pitch / degToRad(52)) * 0.03);
     const cosP = Math.max(0.45, Math.cos(cam.pitch));
@@ -584,8 +577,8 @@ export class IllustratedMap {
       const before = this.screenToWorld(anchorX, anchorY, this.targetCamera);
       this.targetCamera.zoom = clamped;
       const after = this.screenToWorld(anchorX, anchorY, this.targetCamera);
-      this.targetCamera.panX = clamp(this.targetCamera.panX + (before[0] - after[0]), -460, 460);
-      this.targetCamera.panY = clamp(this.targetCamera.panY + (before[1] - after[1]), -440, 440);
+      this.targetCamera.panX = clamp(this.targetCamera.panX + (before[0] - after[0]), -680, 680);
+      this.targetCamera.panY = clamp(this.targetCamera.panY + (before[1] - after[1]), -580, 580);
     } else {
       this.targetCamera.zoom = clamped;
     }
@@ -593,9 +586,9 @@ export class IllustratedMap {
   }
 
   resetView() {
-    this.targetCamera.panX = 12;
-    this.targetCamera.panY = 8;
-    this.targetCamera.zoom = this.is3D ? 1.15 : 1.0;
+    this.targetCamera.panX = 18;
+    this.targetCamera.panY = 16;
+    this.targetCamera.zoom = this.is3D ? 1.08 : 1.0;
     this.targetCamera.bearing = 0;
     this.targetCamera.pitch = this.is3D ? degToRad(52) : 0;
     this.needsRender = true;
@@ -604,7 +597,7 @@ export class IllustratedMap {
   focusPoint(lat, lng, zoomLevel = 1.65) {
     const [wx, wy] = latLngToWorld([lat, lng]);
     this.targetCamera.panX = wx;
-    this.targetCamera.panY = wy + (this.is3D ? 10 : 14);
+    this.targetCamera.panY = wy + (this.is3D ? 14 : 18);
     this.targetCamera.zoom = clamp(zoomLevel, 0.9, 14.0);
     this.needsRender = true;
   }
@@ -625,10 +618,10 @@ export class IllustratedMap {
     });
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
-    const span = Math.max(maxX - minX, maxY - minY, 65);
-    const fitZoom = clamp(320 / span, 1.18, 2.35);
+    const span = Math.max(maxX - minX, maxY - minY, 95);
+    const fitZoom = clamp(440 / span, 1.12, 2.35);
     this.targetCamera.panX = cx;
-    this.targetCamera.panY = cy + (this.is3D ? 10 : 12);
+    this.targetCamera.panY = cy + (this.is3D ? 14 : 16);
     this.targetCamera.zoom = Math.max(fallbackZoom * 0.92, fitZoom);
     this.needsRender = true;
   }
@@ -641,7 +634,7 @@ export class IllustratedMap {
   project(wx, wy, wz = 0) {
     const c = this.camera;
     const isNarrow = this.width < 600;
-    const baseScale = Math.min(this.width / (isNarrow ? 680 : 1040), this.height / (isNarrow ? 720 : 760)) * c.zoom;
+    const baseScale = Math.min(this.width / (isNarrow ? 760 : 960), this.height / (isNarrow ? 760 : 735)) * c.zoom;
     const cx = this.width * 0.5;
     const cy = this.height * (isNarrow ? 0.48 : 0.455 + (c.pitch / degToRad(52)) * 0.03);
 
@@ -746,7 +739,7 @@ export class IllustratedMap {
         }
       } else {
         const isNarrow = this.width < 600;
-        const baseScale = Math.min(this.width / (isNarrow ? 680 : 1040), this.height / (isNarrow ? 720 : 760)) * this.camera.zoom;
+        const baseScale = Math.min(this.width / (isNarrow ? 820 : 1080), this.height / (isNarrow ? 820 : 810)) * this.camera.zoom;
         const cosP = Math.max(0.42, Math.cos(this.camera.pitch));
         const u = -dx / baseScale;
         const v = -dy / (baseScale * cosP);
@@ -756,8 +749,8 @@ export class IllustratedMap {
         const dPanX = u * cosB + v * sinB;
         const dPanY = -u * sinB + v * cosB;
 
-        this.targetCamera.panX = clamp(this.pointer.startPanX + dPanX, -460, 460);
-        this.targetCamera.panY = clamp(this.pointer.startPanY + dPanY, -440, 440);
+        this.targetCamera.panX = clamp(this.pointer.startPanX + dPanX, -680, 680);
+        this.targetCamera.panY = clamp(this.pointer.startPanY + dPanY, -580, 580);
       }
       this.needsRender = true;
     });
@@ -2193,14 +2186,14 @@ export class IllustratedMap {
     ctx.strokeStyle = pal.seaWave;
     ctx.lineWidth = 1.15;
     ctx.lineCap = 'round';
-    const waveOffset = (ts * 0.010) % 44;
-    for (let wy = 132; wy <= 286; wy += 22) {
+    const waveOffset = (ts * 0.012) % 58;
+    for (let wy = 185; wy <= 430; wy += 30) {
       ctx.beginPath();
-      for (let wx = -360; wx <= 380; wx += 58) {
-        const x0 = wx + waveOffset + ((wy % 44) * 0.6);
+      for (let wx = -560; wx <= 620; wx += 74) {
+        const x0 = wx + waveOffset + ((wy % 60) * 0.6);
         const p1 = this.project(x0, wy, 0);
-        const pm = this.project(x0 + 11, wy - 2.2, 0);
-        const p2 = this.project(x0 + 22, wy, 0);
+        const pm = this.project(x0 + 14, wy - 3.0, 0);
+        const p2 = this.project(x0 + 28, wy, 0);
         ctx.moveTo(p1.sx, p1.sy);
         ctx.quadraticCurveTo(pm.sx, pm.sy, p2.sx, p2.sy);
       }
@@ -2791,8 +2784,11 @@ export class IllustratedMap {
         const tag = `#${hub.rank} · ${hub.score}`;
         ctx.font = '700 9px "JetBrains Mono", monospace';
         const tw = ctx.measureText(tag).width + 12;
-        const box = { x: p.sx - tw / 2, y: p.sy - 26, w: tw, h: 16 };
-        if (placedBoxes.some(b => boxesOverlap(b, box, 2))) return;
+        let box = { x: p.sx - tw / 2, y: p.sy - 30, w: tw, h: 16 };
+        if (placedBoxes.some(b => boxesOverlap(b, box, 7))) {
+          box = { x: p.sx - tw / 2, y: p.sy + 14, w: tw, h: 16 };
+        }
+        if (placedBoxes.some(b => boxesOverlap(b, box, 7))) return;
 
         this._drawRoundRect(ctx, box.x, box.y, box.w, box.h, 8);
         ctx.fillStyle = hub.heat.hex;
@@ -2809,11 +2805,13 @@ export class IllustratedMap {
       ctx.restore();
     }
 
-    // 15. Smart Decluttered Spot Pins (Primary anchors full size; secondary spots show as sleek micro-dots until zoom/filter!)
+    // 15. Spacious Decluttered Spot Pins (At overview: 9 airy anchors only; at street zoom >= 2.3x: yield to real vetted venue pins!)
     this.hitSpots = [];
     const focusedLabelBoxes = [];
+    const placedSpotPins = [];
     const planSpotIds = new Set((st.activePlan?.stops || []).map(s => s.spot.id));
-    const showAllFullPins = this.camera.zoom >= 1.48 || isolatingArea || Boolean(st.selectedZoneId);
+    const streetModeActive = this.camera.zoom >= 2.3;
+    const showAllFullPins = (this.camera.zoom >= 1.55 && !streetModeActive) || isolatingArea || Boolean(st.selectedZoneId && !streetModeActive);
 
     const sortedSpots = [...this.spotsWorld].sort((a, b) => {
       return this.project(a.wx, a.wy, a.elevation).depth - this.project(b.wx, b.wy, b.elevation).depth;
@@ -2830,13 +2828,25 @@ export class IllustratedMap {
       const primeAllowed = !st.filterPrimeOnly || ev.status === 'prime';
 
       if (!typeAllowed && !isSelected && !isPlanStop) return;
+      // In deep street zoom, let the real vetted Google Maps venue pins own the canvas unless this hub is selected/planned
+      if (streetModeActive && !isSelected && !isHovered && !isPlanStop) return;
 
       const isFullPin = showAllFullPins || OVERVIEW_PRIMARY_SPOTS.has(spot.id) || isSelected || isHovered || isPlanStop;
+      // Keep overview calm & spacious: hide non-primary background dots until user zooms or filters!
+      if (!isFullPin) return;
+
       const isFocusedMatch = Boolean(st.selectedZoneId && st.zoneActivityFilter && zoneAllowed && spot.areaType === st.zoneActivityFilter);
 
       const ground = this.project(spot.wx, spot.wy, spot.elevation * is3DAmount);
       const head = this.project(spot.wx, spot.wy, spot.elevation * is3DAmount + (isFullPin ? 14 : 5) * is3DAmount);
-      const radius = isSelected ? 11.2 : isHovered ? 9.6 : isFocusedMatch ? 9.2 : isFullPin ? 7.4 : 3.8;
+
+      // Minimum screen-space breathing distance so hub pins never pile on top of each other
+      if (!isSelected && !isHovered && !isPlanStop && !isFocusedMatch) {
+        if (placedSpotPins.some(pp => Math.hypot(pp.sx - head.sx, pp.sy - head.sy) < 28)) return;
+      }
+      placedSpotPins.push({ sx: head.sx, sy: head.sy });
+
+      const radius = isSelected ? 11.2 : isHovered ? 9.6 : isFocusedMatch ? 9.2 : 7.4;
 
       let op = 1;
       if (!primeAllowed && !isPlanStop) op = 0.2;
@@ -2960,7 +2970,8 @@ export class IllustratedMap {
         });
       }
       const pinFade = clamp((this.camera.zoom - (isolatingArea ? 1.55 : 2.15)) * 1.6, 0, 1);
-      const showAllVettedLabels = this.camera.zoom >= 3.6;
+      const showAllVettedLabels = this.camera.zoom >= 3.2;
+      const placedVettedPins = [];
 
       this.vettedWorld.forEach(v => {
         if (st.selectedVettedVenue && st.selectedVettedVenue.id === v.id) return; // drawn as golden hero star in 15b
@@ -2971,7 +2982,14 @@ export class IllustratedMap {
         if (p.sx < -30 || p.sx > this.width + 30 || p.sy < -30 || p.sy > this.height + 30) return;
 
         const isHov = this.hoveredVettedId === v.id;
+        // Enforce crisp screen-space spacing between pins; zooming deeper smoothly reveals every neighbor!
+        const minGap = this.camera.zoom >= 7.0 ? 24 : 34;
+        if (!isHov && placedVettedPins.some(pp => Math.hypot(pp.sx - p.sx, pp.sy - p.sy) < minGap)) return;
         const r = isHov ? 10.5 : (this.camera.zoom >= 4.5 ? 8.8 : 7.4);
+        const pinBox = { x: p.sx - r, y: p.sy - r, w: r * 2, h: r * 2 };
+        if (!isHov && placedBoxes.some(b => boxesOverlap(b, pinBox, 3))) return;
+        placedVettedPins.push({ sx: p.sx, sy: p.sy });
+        placedBoxes.push(pinBox);
 
         ctx.save();
         ctx.globalAlpha = isHov ? 1 : pinFade * 0.94;
@@ -3004,9 +3022,13 @@ export class IllustratedMap {
           const tw = ctx.measureText(lbl).width + 14;
           const bh = isHov ? 22 : 17;
           const bx = p.sx - tw / 2;
-          const by = p.sy - r - bh - 5;
-          const box = { x: bx, y: by, w: tw, h: bh };
-          if (isHov || !placedBoxes.some(b => boxesOverlap(b, box, 2))) {
+          let by = p.sy - r - bh - 5;
+          let box = { x: bx, y: by, w: tw, h: bh };
+          if (!isHov && placedBoxes.some(b => boxesOverlap(b, box, 6))) {
+            by = p.sy + r + 5;
+            box = { x: bx, y: by, w: tw, h: bh };
+          }
+          if (isHov || !placedBoxes.some(b => boxesOverlap(b, box, 6))) {
             this._drawRoundRect(ctx, bx, by, tw, bh, 7);
             ctx.fillStyle = pal.badgeBg;
             ctx.fill();

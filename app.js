@@ -59,7 +59,7 @@ import {
   evaluateVettedSpotNow,
   buildUserRouteGoogleMapsUrl
 } from './vetted-spots.js?v=22';
-import { IllustratedMap } from './map-illustrated.js?v=22';
+import { IllustratedMap } from './map-illustrated.js?v=25';
 import { LiveStreetMap } from './map-leaflet.js?v=22';
 
 const initialLive = getBarcelonaLiveTime();
