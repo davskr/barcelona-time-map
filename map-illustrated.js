@@ -1985,7 +1985,7 @@ export class IllustratedMap {
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    // 1. Sunlit Mediterranean Sky-to-Land Atmospheric Gradient + Subtle Twinkling Night Stars
+    // 1. Sunlit Mediterranean Sky-to-Land Atmospheric Gradient + Celestial Sun/Moon Glow
     const bgGrad = ctx.createLinearGradient(0, 0, 0, this.height);
     bgGrad.addColorStop(0, pal.skyTop);
     bgGrad.addColorStop(0.24, pal.landTop || pal.land);
@@ -1993,7 +1993,47 @@ export class IllustratedMap {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // Soft urban ground fabric wash across central Barcelona plain so blocks read as a unified city
+    // Living Celestial Sun / Moon Atmospheric Bloom along the upper horizon
+    const celT = clamp((st.hour - 6.5) / 14.5, 0, 1);
+    const celX = this.width * (0.82 - celT * 0.64);
+    const celY = this.height * (0.09 + Math.pow(celT - 0.5, 2) * 0.22);
+    if (!isNight) {
+      const sunRad = Math.min(this.width, this.height) * 0.34;
+      const sunGlow = ctx.createRadialGradient(celX, celY, 4, celX, celY, sunRad);
+      if (st.theme === 'dawn') {
+        sunGlow.addColorStop(0, 'rgba(255, 214, 165, 0.52)');
+        sunGlow.addColorStop(0.45, 'rgba(253, 186, 116, 0.16)');
+        sunGlow.addColorStop(1, 'rgba(253, 186, 116, 0)');
+      } else {
+        sunGlow.addColorStop(0, 'rgba(255, 250, 226, 0.55)');
+        sunGlow.addColorStop(0.42, 'rgba(254, 240, 180, 0.14)');
+        sunGlow.addColorStop(1, 'rgba(254, 240, 180, 0)');
+      }
+      ctx.fillStyle = sunGlow;
+      ctx.beginPath();
+      ctx.arc(celX, celY, sunRad, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const moonX = this.width * 0.78;
+      const moonY = this.height * 0.14;
+      const moonRad = Math.min(this.width, this.height) * 0.28;
+      const moonGlow = ctx.createRadialGradient(moonX, moonY, 3, moonX, moonY, moonRad);
+      if (st.theme === 'dusk') {
+        moonGlow.addColorStop(0, 'rgba(251, 146, 60, 0.34)');
+        moonGlow.addColorStop(0.5, 'rgba(192, 132, 252, 0.10)');
+        moonGlow.addColorStop(1, 'rgba(192, 132, 252, 0)');
+      } else {
+        moonGlow.addColorStop(0, 'rgba(186, 230, 253, 0.22)');
+        moonGlow.addColorStop(0.5, 'rgba(56, 189, 248, 0.06)');
+        moonGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      }
+      ctx.fillStyle = moonGlow;
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, moonRad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Soft urban ground fabric wash (or warm metropolitan night-light pools after dusk!)
     if (pal.urbanWash) {
       const centerP = this.project(0, 28, 0);
       const uRad = 250 * centerP.scale;
@@ -2004,6 +2044,27 @@ export class IllustratedMap {
       ctx.beginPath();
       ctx.ellipse(centerP.sx, centerP.sy, uRad * 1.15, uRad * 0.72, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (isNight) {
+      // Warm ambient city light pools radiating from Eixample, Born, Gràcia & Port Olímpic
+      const lightPools = [
+        { lat: 41.391, lng: 2.165, r: 95, col: 'rgba(251, 191, 36, 0.09)' },
+        { lat: 41.384, lng: 2.181, r: 72, col: 'rgba(245, 158, 11, 0.10)' },
+        { lat: 41.403, lng: 2.157, r: 65, col: 'rgba(251, 191, 36, 0.07)' },
+        { lat: 41.387, lng: 2.196, r: 58, col: 'rgba(56, 189, 248, 0.09)' }
+      ];
+      lightPools.forEach(lp => {
+        const [wx, wy] = latLngToWorld([lp.lat, lp.lng]);
+        const p = this.project(wx, wy, 0);
+        const rad = lp.r * p.scale;
+        const g = ctx.createRadialGradient(p.sx, p.sy, 4, p.sx, p.sy, rad);
+        g.addColorStop(0, lp.col);
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(p.sx, p.sy, rad, rad * Math.max(0.45, Math.cos(this.camera.pitch)), 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
     }
 
     if (isNight) {
@@ -2050,6 +2111,22 @@ export class IllustratedMap {
       ctx.lineCap = 'round';
       ctx.stroke();
     }
+    // Shimmering Mediterranean sun-path / moonlight specular glint column across the waves
+    const glintX = isNight ? this.width * 0.72 : celX;
+    const glintGrad = ctx.createRadialGradient(glintX, this.height * 0.72, 8, glintX, this.height * 0.78, this.width * 0.24);
+    if (st.theme === 'dusk') {
+      glintGrad.addColorStop(0, 'rgba(251, 146, 60, 0.24)');
+      glintGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+    } else if (isNight) {
+      glintGrad.addColorStop(0, 'rgba(186, 230, 253, 0.16)');
+      glintGrad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+    } else {
+      glintGrad.addColorStop(0, 'rgba(255, 253, 236, 0.28)');
+      glintGrad.addColorStop(1, 'rgba(255, 253, 236, 0)');
+    }
+    ctx.fillStyle = glintGrad;
+    ctx.fillRect(0, this.height * 0.45, this.width, this.height * 0.55);
+
     ctx.strokeStyle = pal.seaWave;
     ctx.lineWidth = 1.15;
     ctx.lineCap = 'round';
@@ -2743,13 +2820,22 @@ export class IllustratedMap {
       }
 
       if (isSelected || isHovered || isFocusedMatch) {
+        const showHoverSub = isHovered && !isSelected;
+        const transit = showHoverSub ? getTransitFromLaPau(spot.id) : null;
         ctx.font = isSelected || isHovered ? '600 11px "Outfit", sans-serif' : '600 10px "Outfit", sans-serif';
         const labelText = spot.name;
-        const padH = isSelected || isHovered ? 18 : 14;
-        const boxH = isSelected || isHovered ? 23 : 19;
-        const tw = ctx.measureText(labelText).width + padH;
+        const subText = transit ? `${areaMeta.label} · ~${transit.mins}m ${transit.line} from La Pau` : '';
+        const padH = isSelected || isHovered ? 20 : 14;
+        const boxH = showHoverSub ? 35 : (isSelected || isHovered ? 23 : 19);
+        const mainW = ctx.measureText(labelText).width;
+        let subW = 0;
+        if (showHoverSub) {
+          ctx.font = '600 9px "JetBrains Mono", monospace';
+          subW = ctx.measureText(subText).width;
+        }
+        const tw = Math.max(mainW, subW) + padH;
         const tx = head.sx - tw / 2;
-        let ty = head.sy - radius - (boxH + 6);
+        let ty = head.sy - radius - (boxH + 7);
         let box = { x: tx, y: ty, w: tw, h: boxH };
         // If two focused spot labels collide with each other, place the second cleanly below its pin
         if (isFocusedMatch && !isSelected && !isHovered && focusedLabelBoxes.some(b => boxesOverlap(b, box, 2))) {
@@ -2757,16 +2843,28 @@ export class IllustratedMap {
           box = { x: tx, y: ty, w: tw, h: boxH };
         }
         if (isSelected || isHovered || !focusedLabelBoxes.some(b => boxesOverlap(b, box, 2))) {
-          this._drawRoundRect(ctx, tx, ty, tw, boxH, 7);
+          ctx.save();
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.22)';
+          ctx.shadowBlur = 12;
+          ctx.shadowOffsetY = 3;
+          this._drawRoundRect(ctx, tx, ty, tw, boxH, 9);
           ctx.fillStyle = pal.badgeBg;
           ctx.fill();
+          ctx.shadowColor = 'transparent';
           ctx.strokeStyle = areaMeta.color;
-          ctx.lineWidth = isSelected || isHovered ? 1.4 : 1.3;
+          ctx.lineWidth = isSelected || isHovered ? 1.5 : 1.3;
           ctx.stroke();
           ctx.fillStyle = pal.badgeText;
+          ctx.font = isSelected || isHovered ? '600 11px "Outfit", sans-serif' : '600 10px "Outfit", sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(labelText, head.sx, ty + boxH / 2);
+          ctx.fillText(labelText, head.sx, showHoverSub ? ty + 12 : ty + boxH / 2);
+          if (showHoverSub) {
+            ctx.font = '600 9px "JetBrains Mono", monospace';
+            ctx.fillStyle = areaMeta.color;
+            ctx.fillText(subText, head.sx, ty + 25.5);
+          }
+          ctx.restore();
           focusedLabelBoxes.push(box);
           placedBoxes.push(box);
         }
@@ -2843,6 +2941,52 @@ export class IllustratedMap {
       ctx.stroke();
       ctx.fillStyle = pal.badgeText;
       ctx.fillText(lbl, headV.sx, ly + 11);
+      ctx.restore();
+    }
+
+    // 15c. Custom User Saved Itinerary Route (Home -> 1 -> 2 -> 3...) drawn live across Barcelona!
+    if (Array.isArray(st.userRoute) && st.userRoute.length > 0) {
+      const rPts = [
+        { wx: this.homeWorld[0], wy: this.homeWorld[1], z: 14 * is3DAmount + 4, isHome: true },
+        ...st.userRoute.map((v, idx) => {
+          const [vwx, vwy] = latLngToWorld([v.lat, v.lng]);
+          return { wx: vwx, wy: vwy, z: 16 * is3DAmount + 6, num: idx + 1, name: v.name };
+        })
+      ];
+      ctx.save();
+      for (let i = 0; i < rPts.length - 1; i++) {
+        const a = this.project(rPts[i].wx, rPts[i].wy, rPts[i].z);
+        const b = this.project(rPts[i + 1].wx, rPts[i + 1].wy, rPts[i + 1].z);
+        const mx = (a.sx + b.sx) / 2;
+        const my = (a.sy + b.sy) / 2 - (34 + 18 * is3DAmount);
+        ctx.strokeStyle = i === 0 ? '#f43f5e' : '#f59e0b';
+        ctx.lineWidth = 2.8;
+        ctx.setLineDash([7, 5]);
+        ctx.lineDashOffset = -(ts * 0.036);
+        ctx.beginPath();
+        ctx.moveTo(a.sx, a.sy);
+        ctx.quadraticCurveTo(mx, my, b.sx, b.sy);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      rPts.slice(1).forEach(pt => {
+        const p = this.project(pt.wx, pt.wy, pt.z);
+        ctx.shadowColor = 'rgba(245, 158, 11, 0.55)';
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(pt.num), p.sx, p.sy + 0.5);
+      });
       ctx.restore();
     }
 

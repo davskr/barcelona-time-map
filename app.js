@@ -54,9 +54,12 @@ import {
   ACTIVITY_TO_VETTED,
   getVettedForZone,
   getVettedNearSpot,
-  buildVettedGoogleMapsUrl
-} from './vetted-spots.js?v=17';
-import { IllustratedMap } from './map-illustrated.js?v=19';
+  buildVettedGoogleMapsUrl,
+  estimateVenueTransitFromLaPau,
+  evaluateVettedSpotNow,
+  buildUserRouteGoogleMapsUrl
+} from './vetted-spots.js?v=20';
+import { IllustratedMap } from './map-illustrated.js?v=20';
 import { LiveStreetMap } from './map-leaflet.js?v=19';
 
 const initialLive = getBarcelonaLiveTime();
@@ -65,6 +68,17 @@ if (isEmbeddedPhone) {
   document.documentElement.classList.add('is-embedded-phone');
 }
 const isMobileViewport = () => isEmbeddedPhone || window.matchMedia('(max-width: 900px)').matches;
+
+const ROUTE_STORAGE_KEY = 'bcn_map_saved_route_v1';
+function loadSavedRoute() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ROUTE_STORAGE_KEY) || '[]');
+    return Array.isArray(raw) ? raw.filter(id => VETTED_SPOTS.some(v => v.id === id)) : [];
+  } catch { return []; }
+}
+function persistSavedRoute(ids) {
+  try { localStorage.setItem(ROUTE_STORAGE_KEY, JSON.stringify(ids)); } catch {}
+}
 
 const state = {
   isLive: true,
@@ -79,8 +93,14 @@ const state = {
   vettedCategory: 'all',
   vettedZone: 'all',
   vettedSearch: '',
+  vettedSortBestNow: true,
   zoneVettedCat: 'all',
   selectedVettedId: null,
+  userRouteIds: loadSavedRoute(),
+  routeDrawerOpen: false,
+  cmdOpen: false,
+  cmdQuery: '',
+  cmdActiveIndex: 0,
   selectedZoneId: null,
   zoneActivityFilter: null,         // null | 'tourist' | 'culture' | 'shopping' | 'dining' | 'parks' | 'active'
   selectedSpotId: null,
@@ -162,6 +182,12 @@ const el = {
   btnToggleClusters: document.getElementById('btn-toggle-clusters'),
   btnToggleCadence: document.getElementById('btn-toggle-cadence'),
   btnWeatherPill: document.getElementById('btn-weather-pill'),
+  btnCmdK: document.getElementById('btn-cmd-k'),
+  cmdModal: document.getElementById('cmd-palette-modal'),
+  cmdInput: document.getElementById('cmd-input'),
+  cmdResults: document.getElementById('cmd-results'),
+  routeFabPill: document.getElementById('route-fab-pill'),
+  routeDrawer: document.getElementById('route-drawer'),
   streetProviderBar: document.getElementById('street-provider-bar'),
   btnOpenGmapsView: document.getElementById('btn-open-gmaps-view'),
   btnTogglePrime: document.getElementById('btn-toggle-prime'),
@@ -1145,9 +1171,95 @@ function renderZonesList(evaluations, heatRankings) {
   el.zonesList.innerHTML = zoneCardsHtml + quickGridHtml;
 }
 
+function getLiveSpotScore(v) {
+  return evaluateVettedSpotNow(v, {
+    hour: state.hour,
+    dayType: state.dayType,
+    season: state.season,
+    weather: liveProviders.weather
+  });
+}
+
+function toggleRouteStop(venueId) {
+  const idx = state.userRouteIds.indexOf(venueId);
+  if (idx >= 0) {
+    state.userRouteIds.splice(idx, 1);
+  } else {
+    state.userRouteIds.push(venueId);
+  }
+  persistSavedRoute(state.userRouteIds);
+  if (state.userRouteIds.length === 0) state.routeDrawerOpen = false;
+  render();
+}
+
+function renderRouteWidgets() {
+  if (!el.routeFabPill || !el.routeDrawer) return;
+  const stops = state.userRouteIds
+    .map(id => VETTED_SPOTS.find(v => v.id === id))
+    .filter(Boolean);
+
+  const hideMob = isMobileViewport() && (state.mobileSheet !== null || state.selectedSpotId || state.selectedZoneId);
+  if (!stops.length || hideMob) {
+    el.routeFabPill.classList.add('is-hidden');
+    el.routeDrawer.classList.add('is-hidden');
+    return;
+  }
+
+  const firstTransit = estimateVenueTransitFromLaPau(stops[0]);
+  const gmapsUrl = buildUserRouteGoogleMapsUrl(stops);
+
+  el.routeFabPill.classList.remove('is-hidden');
+  el.routeFabPill.innerHTML = `
+    <button type="button" class="route-fab-main" data-route-action="toggle-drawer">
+      <span class="route-count-dot">${stops.length}</span>
+      <span>My Route</span>
+      <span style="font-family:var(--font-mono); font-size:10px; color:var(--text-muted);">~${firstTransit.mins}m+</span>
+    </button>
+    <a class="vetted-btn vetted-btn-gmaps" style="padding:4px 9px; font-size:10.5px; border-radius:999px;" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">Maps ↗</a>
+  `;
+
+  el.routeDrawer.classList.toggle('is-hidden', !state.routeDrawerOpen);
+  if (state.routeDrawerOpen) {
+    el.routeDrawer.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <div style="font-size:13.5px; font-weight:700;">🧭 My Barcelona Route (${stops.length})</div>
+          <div style="font-family:var(--font-mono); font-size:9.5px; color:var(--text-muted);">Starts from Home · La Pau (L2/L4)</div>
+        </div>
+        <div style="display:flex; gap:5px; align-items:center;">
+          <button type="button" class="mini-pill-btn" data-route-action="clear-all">Clear</button>
+          <button type="button" class="close-small" data-route-action="close-drawer" aria-label="Close">✕</button>
+        </div>
+      </div>
+      <div class="route-stops-list">
+        ${stops.map((v, i) => {
+          const tr = estimateVenueTransitFromLaPau(v);
+          const cat = VETTED_CATEGORIES.find(c => c.id === v.category);
+          return `
+            <div class="route-stop-row">
+              <span class="route-stop-num">${i + 1}</span>
+              <div class="route-stop-info" data-route-fly="${v.id}">
+                <div class="route-stop-name">${cat ? cat.emoji : ''} ${v.name}</div>
+                <div class="route-stop-meta">${v.barri} · Zone ${v.zone} · ~${tr.mins}m ${tr.line}</div>
+              </div>
+              <button type="button" class="route-remove-btn" data-route-remove="${v.id}" title="Remove stop">✕</button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      <a class="vetted-btn vetted-btn-gmaps" style="width:100%; padding:8px 12px;" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">
+        Open Full ${stops.length}-Stop Route in Google Maps ↗
+      </a>
+    `;
+  }
+}
+
 function renderVettedVenueCard(v, { distMeters = null } = {}) {
   const cat = VETTED_CATEGORIES.find(c => c.id === v.category) || VETTED_CATEGORIES[0];
   const isSel = state.selectedVettedId === v.id;
+  const inRoute = state.userRouteIds.includes(v.id);
+  const live = getLiveSpotScore(v);
+  const tr = estimateVenueTransitFromLaPau(v);
   const distTag = distMeters != null ? (distMeters < 1000 ? `${distMeters}m away` : `${(distMeters / 1000).toFixed(1)}km away`) : null;
   return `
     <div class="vetted-card ${isSel ? 'is-selected' : ''}" style="--vc-color:${cat.color};">
@@ -1156,12 +1268,15 @@ function renderVettedVenueCard(v, { distMeters = null } = {}) {
         <div class="vetted-title-col">
           <div class="vetted-title-row">
             <div class="vetted-name">${v.name}</div>
-            <span class="vetted-price">${v.price}</span>
+            <div style="display:flex; gap:4px; align-items:center; flex-shrink:0;">
+              ${live.badge ? `<span class="v-live-badge is-${live.status}">${live.badge}</span>` : ''}
+              <span class="vetted-price">${v.price}</span>
+            </div>
           </div>
           <div class="vetted-pills">
             <span class="v-meta-chip is-cat">${cat.label}</span>
             <span class="v-meta-chip">📍 ${v.barri}</span>
-            <span class="v-meta-chip">Zone ${v.zone}</span>
+            <span class="v-meta-chip">🚇 ${tr.mins}m ${tr.line}</span>
             <span class="v-meta-chip">${distTag || `🕒 ${v.bestWindow}`}</span>
           </div>
         </div>
@@ -1169,9 +1284,12 @@ function renderVettedVenueCard(v, { distMeters = null } = {}) {
       <p class="vetted-why">${v.why}</p>
       <div class="vetted-actions">
         <button type="button" class="vetted-btn vetted-btn-map ${isSel ? 'is-selected' : ''}" data-fly-vetted="${v.id}">
-          ${isSel ? '★ Showing on Map' : '⌖ Show on Map'}
+          ${isSel ? '★ On Map' : '⌖ Map'}
         </button>
-        <a class="vetted-btn vetted-btn-gmaps" href="${buildVettedGoogleMapsUrl(v)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
+        <a class="vetted-btn vetted-btn-gmaps" href="${buildVettedGoogleMapsUrl(v)}" target="_blank" rel="noopener noreferrer">Maps ↗</a>
+        <button type="button" class="vetted-btn vetted-btn-route ${inRoute ? 'is-saved' : ''}" data-toggle-route="${v.id}" title="${inRoute ? 'Remove from My Route' : 'Add to My Route'}">
+          ${inRoute ? '✓ Route' : '+ Route'}
+        </button>
         <a class="vetted-btn" href="${buildGoogleMapsDirectionsUrl(v.lat, v.lng, 'transit')}" target="_blank" rel="noopener noreferrer" title="Transit directions from La Pau">🚇</a>
       </div>
     </div>
@@ -1197,12 +1315,16 @@ function focusVettedVenue(venueId) {
 
 function getFilteredVettedSpots() {
   const q = (state.vettedSearch || '').trim().toLowerCase();
-  return VETTED_SPOTS.filter(v => {
+  const list = VETTED_SPOTS.filter(v => {
     const catOk = state.vettedCategory === 'all' || v.category === state.vettedCategory;
     const zoneOk = state.vettedZone === 'all' || v.zone === state.vettedZone;
     const qOk = !q || v.name.toLowerCase().includes(q) || v.barri.toLowerCase().includes(q) || v.why.toLowerCase().includes(q) || v.category.toLowerCase().includes(q);
     return catOk && zoneOk && qOk;
   });
+  if (state.vettedSortBestNow) {
+    return [...list].sort((a, b) => getLiveSpotScore(b).score - getLiveSpotScore(a).score);
+  }
+  return list;
 }
 
 function renderVettedResultsOnly() {
@@ -1211,7 +1333,12 @@ function renderVettedResultsOnly() {
   if (!resultsEl) return;
   const filtered = getFilteredVettedSpots();
   if (metaEl) {
-    metaEl.innerHTML = `<span>Showing ${filtered.length} vetted ${filtered.length === 1 ? 'spot' : 'spots'}</span><span style="color:#60a5fa;">Google Maps linked</span>`;
+    metaEl.innerHTML = `
+      <span>Showing ${filtered.length} vetted ${filtered.length === 1 ? 'spot' : 'spots'}</span>
+      <button type="button" class="vetted-sort-btn ${state.vettedSortBestNow ? 'is-active' : ''}" data-action="toggle-sort-now">
+        ${state.vettedSortBestNow ? '✨ Sorted: Best Now' : 'Sort: By Zone'}
+      </button>
+    `;
   }
   resultsEl.innerHTML = filtered.length
     ? filtered.map(v => renderVettedVenueCard(v)).join('')
@@ -1272,7 +1399,9 @@ function renderVettedPanel() {
       </div>
       <div id="vetted-results-meta" class="spot-results-meta">
         <span>Showing ${filtered.length} vetted ${filtered.length === 1 ? 'spot' : 'spots'}</span>
-        <span style="color:#60a5fa;">Google Maps linked</span>
+        <button type="button" class="vetted-sort-btn ${state.vettedSortBestNow ? 'is-active' : ''}" data-action="toggle-sort-now">
+          ${state.vettedSortBestNow ? '✨ Sorted: Best Now' : 'Sort: By Zone'}
+        </button>
       </div>
     </div>
     <div id="vetted-results-list" style="display:flex; flex-direction:column; gap:10px;">
@@ -1506,7 +1635,8 @@ function renderSelectionDetail(evaluations, areaEvaluations, heatRankings) {
     const currentBin = Math.round(state.hour);
     const allZoneVetted = VETTED_SPOTS.filter(v => v.zone === zone.id);
     const availCats = VETTED_CATEGORIES.filter(c => c.id === 'all' || allZoneVetted.some(v => v.category === c.id));
-    const shownVetted = getVettedForZone(zone.id, state.zoneActivityFilter, state.zoneVettedCat);
+    const shownVetted = getVettedForZone(zone.id, state.zoneActivityFilter, state.zoneVettedCat)
+      .sort((a, b) => getLiveSpotScore(b).score - getLiveSpotScore(a).score);
 
     el.selectionDetail.classList.remove('is-hidden');
     el.selectionDetail.innerHTML = `
@@ -1863,12 +1993,16 @@ function render() {
   }
   renderSelectionDetail(evaluations, areaEvaluations, heatRankings);
   renderZoneFocusBanner(evaluations);
+  renderRouteWidgets();
   renderMobileSpotCard(evaluations);
   renderAssistant();
 
   const selectedVettedVenue = state.selectedVettedId
     ? VETTED_SPOTS.find(v => v.id === state.selectedVettedId) || null
     : null;
+  const userRoute = state.userRouteIds
+    .map(id => VETTED_SPOTS.find(v => v.id === id))
+    .filter(Boolean);
 
   // Sync map engines
   illustratedMap.update({
@@ -1880,6 +2014,7 @@ function render() {
     zoneActivityFilter: state.zoneActivityFilter,
     selectedSpotId: state.selectedSpotId,
     selectedVettedVenue,
+    userRoute,
     selectedHome: state.selectedHome,
     activePlan: state.activePlan,
     activeAreaTypes: state.activeAreaTypes,
@@ -2212,6 +2347,16 @@ function bindEvents() {
         render();
         return;
       }
+      if (e.target.closest('[data-action="toggle-sort-now"]')) {
+        state.vettedSortBestNow = !state.vettedSortBestNow;
+        render();
+        return;
+      }
+      const routeBtn = e.target.closest('[data-toggle-route]');
+      if (routeBtn) {
+        toggleRouteStop(routeBtn.dataset.toggleRoute);
+        return;
+      }
       const catBtn = e.target.closest('[data-vetted-cat]');
       if (catBtn) {
         state.vettedCategory = catBtn.dataset.vettedCat;
@@ -2373,6 +2518,11 @@ function bindEvents() {
       focusVettedVenue(flyVetBtn.dataset.flyVetted);
       return;
     }
+    const routeBtn = e.target.closest('[data-toggle-route]');
+    if (routeBtn) {
+      toggleRouteStop(routeBtn.dataset.toggleRoute);
+      return;
+    }
     const sparkBtn = e.target.closest('[data-spark-hour]');
     if (sparkBtn) {
       stopPlayback();
@@ -2439,8 +2589,171 @@ function bindEvents() {
     }
   });
 
+  // Persistent My Route Pill & Drawer Events
+  if (el.routeFabPill) {
+    el.routeFabPill.addEventListener('click', (e) => {
+      if (e.target.closest('[data-route-action="toggle-drawer"]')) {
+        state.routeDrawerOpen = !state.routeDrawerOpen;
+        renderRouteWidgets();
+      }
+    });
+  }
+  if (el.routeDrawer) {
+    el.routeDrawer.addEventListener('click', (e) => {
+      const act = e.target.closest('[data-route-action]')?.dataset.routeAction;
+      if (act === 'close-drawer') { state.routeDrawerOpen = false; renderRouteWidgets(); return; }
+      if (act === 'clear-all') { state.userRouteIds = []; state.routeDrawerOpen = false; persistSavedRoute([]); render(); return; }
+      const rem = e.target.closest('[data-route-remove]')?.dataset.routeRemove;
+      if (rem) { toggleRouteStop(rem); return; }
+      const fly = e.target.closest('[data-route-fly]')?.dataset.routeFly;
+      if (fly) { focusVettedVenue(fly); }
+    });
+  }
+
+  // ⌘K Spotlight Command Palette
+  const getCmdItems = (query) => {
+    const q = (query || '').trim().toLowerCase();
+    const s = SEASONS[state.season];
+    const peakH = (s.sunrise + s.sunset) / 2;
+    const quickActions = [
+      { id: 'act-3d', group: 'Quick Actions', ico: '🧊', title: state.is3D ? 'Switch to 2D Map' : 'Switch to 3D Diorama', sub: 'Toggle Apple-Maps-style 3D tilt', right: '3', run: () => state.is3D ? switchTo2D() : switchTo3D() },
+      { id: 'act-live', group: 'Quick Actions', ico: '🟢', title: 'Sync to Live Barcelona Time', sub: 'Real Europe/Madrid clock & weather', right: 'L', run: () => syncToLiveNow() },
+      { id: 'act-sunrise', group: 'Quick Actions', ico: '🌅', title: `Jump to Sunrise (${formatHour(s.sunrise)})`, sub: 'Quiet coastal miles & morning coffee', right: 'Solar', run: () => { stopPlayback(); exitLiveMode(); state.hour = Math.round(s.sunrise * 4) / 4; render(); } },
+      { id: 'act-peak', group: 'Quick Actions', ico: '☀️', title: `Jump to Peak Sun (${formatHour(peakH)})`, sub: 'Solar noon · parks & village lunches', right: 'Solar', run: () => { stopPlayback(); exitLiveMode(); state.hour = Math.round(peakH * 4) / 4; render(); } },
+      { id: 'act-sunset', group: 'Quick Actions', ico: '🌇', title: `Jump to Sunset / Golden Hour (${formatHour(s.sunset)})`, sub: 'Twilight shift into villages & downtown', right: 'Solar', run: () => { stopPlayback(); exitLiveMode(); state.hour = Math.round(s.sunset * 4) / 4; render(); } },
+      { id: 'act-guide', group: 'Quick Actions', ico: '✦', title: 'Ask Oriol · Gemini Thinking Guide', sub: 'Build a custom multi-stop plan from La Pau', right: 'G', run: () => { state.guideMode = 'chat'; state.assistantOpen = true; if (isMobileViewport()) state.mobileSheet = 'guide'; render(); } }
+    ];
+    const zoneItems = ZONES.map(z => ({
+      id: `z-${z.id}`, group: 'Barcelona Zones', ico: z.id, title: `${z.code} · ${z.name}`, sub: z.subtitle, right: 'Zone',
+      run: () => callbacks.onSelectZone(z.id)
+    }));
+    const catItems = AREA_TYPES.map(a => ({
+      id: `c-${a.id}`, group: 'Explore Categories', ico: ACTIVITY_EMOJI[a.id] || '●', title: a.fullLabel, sub: a.description, right: 'Filter',
+      run: () => { state.selectedZoneId = null; toggleAreaTypeFilter(a.id, false); }
+    }));
+    const vettedItems = VETTED_SPOTS.map(v => {
+      const cat = VETTED_CATEGORIES.find(c => c.id === v.category);
+      const tr = estimateVenueTransitFromLaPau(v);
+      const live = getLiveSpotScore(v);
+      return {
+        id: `v-${v.id}`,
+        group: 'Vetted Google Maps Spots',
+        ico: cat ? cat.emoji : '⭐',
+        title: v.name,
+        sub: `${v.barri} · ${v.why}`,
+        right: `${live.badge || v.price} · ${tr.mins}m`,
+        searchBlob: `${v.name} ${v.barri} ${v.category} ${v.why} zone ${v.zone}`.toLowerCase(),
+        run: () => {
+          state.selectedHome = false;
+          state.selectedZoneId = null;
+          state.selectedSpotId = null;
+          state.selectedAreaTypeId = null;
+          state.sidebarTab = 'vetted';
+          state.vettedCategory = 'all';
+          state.vettedZone = 'all';
+          focusVettedVenue(v.id);
+        }
+      };
+    });
+
+    if (!q) {
+      const bestNowSpots = [...vettedItems].sort((a, b) => {
+        const va = VETTED_SPOTS.find(x => `v-${x.id}` === a.id);
+        const vb = VETTED_SPOTS.find(x => `v-${x.id}` === b.id);
+        return getLiveSpotScore(vb).score - getLiveSpotScore(va).score;
+      }).slice(0, 6);
+      return [...bestNowSpots, ...catItems.slice(0, 4), ...quickActions.slice(0, 4)];
+    }
+    const all = [...vettedItems, ...zoneItems, ...catItems, ...quickActions];
+    return all.filter(it => (it.searchBlob || `${it.title} ${it.sub}`).toLowerCase().includes(q)).slice(0, 14);
+  };
+
+  let currentCmdItems = [];
+  const renderCmdPalette = () => {
+    if (!el.cmdResults) return;
+    currentCmdItems = getCmdItems(state.cmdQuery);
+    state.cmdActiveIndex = Math.max(0, Math.min(state.cmdActiveIndex, Math.max(0, currentCmdItems.length - 1)));
+    let lastGroup = '';
+    el.cmdResults.innerHTML = currentCmdItems.length ? currentCmdItems.map((it, idx) => {
+      const hdr = it.group !== lastGroup ? `<div class="cmd-group-lbl">${it.group}</div>` : '';
+      lastGroup = it.group;
+      return `${hdr}
+        <button type="button" class="cmd-item ${idx === state.cmdActiveIndex ? 'is-active' : ''}" data-cmd-idx="${idx}">
+          <div class="cmd-item-left">
+            <span class="cmd-item-ico">${it.ico}</span>
+            <div style="min-width:0;">
+              <div class="cmd-item-title">${it.title}</div>
+              <div class="cmd-item-sub">${it.sub}</div>
+            </div>
+          </div>
+          <span class="cmd-item-right">${it.right}</span>
+        </button>`;
+    }).join('') : '<div style="padding:20px; text-align:center; font-size:12.5px; color:var(--text-muted);">No matching Barcelona places or actions.</div>';
+  };
+
+  const openCmdPalette = () => {
+    if (!el.cmdModal) return;
+    state.cmdOpen = true;
+    state.cmdQuery = '';
+    state.cmdActiveIndex = 0;
+    el.cmdModal.classList.remove('is-hidden');
+    if (el.cmdInput) { el.cmdInput.value = ''; el.cmdInput.focus(); }
+    renderCmdPalette();
+  };
+  const closeCmdPalette = () => {
+    if (!el.cmdModal) return;
+    state.cmdOpen = false;
+    el.cmdModal.classList.add('is-hidden');
+  };
+
+  if (el.btnCmdK) el.btnCmdK.addEventListener('click', openCmdPalette);
+  if (el.cmdModal) {
+    el.cmdModal.addEventListener('click', (e) => {
+      if (e.target === el.cmdModal) closeCmdPalette();
+    });
+  }
+  if (el.cmdInput) {
+    el.cmdInput.addEventListener('input', (e) => {
+      state.cmdQuery = e.target.value;
+      state.cmdActiveIndex = 0;
+      renderCmdPalette();
+    });
+    el.cmdInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); state.cmdActiveIndex = Math.min(currentCmdItems.length - 1, state.cmdActiveIndex + 1); renderCmdPalette(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); state.cmdActiveIndex = Math.max(0, state.cmdActiveIndex - 1); renderCmdPalette(); }
+      else if (e.key === 'Enter' && currentCmdItems[state.cmdActiveIndex]) {
+        e.preventDefault();
+        const chosen = currentCmdItems[state.cmdActiveIndex];
+        closeCmdPalette();
+        chosen.run();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeCmdPalette();
+      }
+    });
+  }
+  if (el.cmdResults) {
+    el.cmdResults.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cmd-idx]');
+      if (!btn) return;
+      const chosen = currentCmdItems[parseInt(btn.dataset.cmdIdx, 10)];
+      if (chosen) { closeCmdPalette(); chosen.run(); }
+    });
+  }
+
   window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (state.cmdOpen) closeCmdPalette();
+      else openCmdPalette();
+      return;
+    }
     if (e.target.tagName === 'INPUT') return;
+    if (e.key === '/') {
+      e.preventDefault();
+      openCmdPalette();
+      return;
+    }
     if (e.code === 'Space') {
       e.preventDefault();
       togglePlayback();
@@ -2469,6 +2782,9 @@ function bindEvents() {
       if (el.phoneOverlay.classList.contains('is-hidden')) openPhoneMode();
       else closePhoneMode();
     } else if (e.key === 'Escape') {
+      closeCmdPalette();
+      if (el.layersPopover) el.layersPopover.classList.add('is-hidden');
+      state.routeDrawerOpen = false;
       el.matrixModal.classList.add('is-hidden');
       if (el.phoneOverlay) el.phoneOverlay.classList.add('is-hidden');
       callbacks.onClearSelection();

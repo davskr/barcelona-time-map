@@ -1162,3 +1162,98 @@ export function buildVettedGoogleMapsUrl(venue) {
   const q = encodeURIComponent(venue.mapsQuery || `${venue.name}, ${venue.barri}, Barcelona`);
   return `https://www.google.com/maps/search/?api=1&query=${q}`;
 }
+
+const LA_PAU = { lat: 41.4234, lng: 2.2051 };
+
+export function estimateVenueTransitFromLaPau(venue) {
+  const m = distMeters(LA_PAU.lat, LA_PAU.lng, venue.lat, venue.lng);
+  const km = m / 1000;
+  let line = 'L2 / L4';
+  if (venue.zone === 'A' || venue.barri.includes('Poblenou') || venue.barri.includes('Born') || venue.barri.includes('Barceloneta') || venue.barri.includes('Ciutadella')) {
+    line = 'L4';
+  } else if (venue.zone === 'D' || venue.barri.includes('Sarrià')) {
+    line = 'L2→FGC';
+  } else if (venue.barri.includes('Sant Antoni') || venue.barri.includes('Eixample') || venue.barri.includes('Montjuïc') || venue.barri.includes('Poble-sec') || venue.barri.includes('Glòries') || venue.barri.includes('Fort Pienc')) {
+    line = 'L2';
+  }
+  const mins = Math.max(9, Math.min(48, Math.round(7 + km * 4.1 + (venue.zone === 'D' ? 9 : 0))));
+  return { mins, line };
+}
+
+export function evaluateVettedSpotNow(venue, { hour, dayType, season, weather } = {}) {
+  const isRaining = Boolean(weather?.isRaining);
+  const isWeekend = dayType === 'weekend';
+  const sunsetH = season === 'summer' ? 21.3 : 17.5;
+  const pastSunset = hour >= sunsetH;
+  const isIndoor = ['culture', 'shopping', 'coffee', 'restaurants', 'drinking'].includes(venue.category) && !venue.name.toLowerCase().includes('beach') && !venue.name.toLowerCase().includes('terrace') && !venue.name.toLowerCase().includes('terrassa');
+
+  let score = 62;
+  let status = 'good';
+  let badge = null;
+
+  switch (venue.category) {
+    case 'coffee':
+      if (hour >= 7.5 && hour < 12.5) { score = 96; status = 'prime'; badge = '✨ Prime Now'; }
+      else if (hour >= 12.5 && hour < 17.5) { score = 84; status = 'prime'; badge = '☕ Open Now'; }
+      else if (hour >= 17.5 && hour < 19.2) { score = 50; status = 'good'; badge = 'Closing Soon'; }
+      else { score = 20; status = 'later'; badge = 'Opens AM'; }
+      break;
+    case 'drinking':
+      if (hour >= 18.0 || hour < 2.0) { score = 97; status = 'prime'; badge = hour >= 21.5 || hour < 2.0 ? '🌙 Hot Tonight' : '✨ Prime Now'; }
+      else if (hour >= 12.0 && hour < 15.0 && (venue.bestWindow.toLowerCase().includes('vermut') || venue.bestWindow.toLowerCase().includes('sunny') || venue.bestWindow.toLowerCase().includes('afternoon'))) {
+        score = 88; status = 'prime'; badge = '✨ Vermut Hour';
+      } else if (hour >= 15.0 && hour < 18.0) { score = 74; status = 'good'; badge = 'Golden Hour Soon'; }
+      else { score = 28; status = 'later'; badge = 'Best Evening'; }
+      break;
+    case 'restaurants':
+      if (hour >= 12.5 && hour <= 15.8) { score = 94; status = 'prime'; badge = '✨ Lunch Prime'; }
+      else if (hour >= 19.2 && hour <= 23.2) { score = 96; status = 'prime'; badge = '✨ Dinner Prime'; }
+      else if (hour >= 9.0 && hour < 12.5 && venue.bestWindow.toLowerCase().includes('morning')) { score = 90; status = 'prime'; badge = '✨ Morning Pick'; }
+      else if (hour > 23.2 || hour < 8.5) { score = 34; status = 'later'; badge = 'Kitchen Closed'; }
+      else { score = 66; status = 'good'; badge = 'Tapas / Aperitif'; }
+      break;
+    case 'culture':
+      if (hour >= 10.0 && hour < 19.5) { score = 90; status = 'prime'; badge = '✨ Open Now'; }
+      else if (hour >= 19.5 && hour <= 22.5 && (venue.id === 'v-palau-musica' || venue.id === 'v-cines-verdi')) { score = 95; status = 'prime'; badge = '✨ Evening Show'; }
+      else { score = 26; status = 'later'; badge = 'Opens 10:00'; }
+      break;
+    case 'shopping':
+      if (hour >= 10.0 && hour < 20.5) {
+        score = isWeekend && venue.zone === 'B' && hour >= 12 && hour <= 17 ? 58 : 88;
+        status = score >= 80 ? 'prime' : 'good';
+        badge = score >= 80 ? '✨ Open Now' : 'Busy Midday';
+      } else { score = 18; status = 'later'; badge = 'Shops Closed'; }
+      break;
+    case 'tourist':
+      if (hour >= 7.5 && hour < 10.5) { score = 95; status = 'prime'; badge = '✨ Quiet Window'; }
+      else if (pastSunset && (venue.zone === 'D' || venue.zone === 'E')) { score = 15; status = 'later'; badge = 'Dark / Closed'; }
+      else if (hour >= 10.5 && hour < 17.0 && venue.zone === 'B') { score = 54; status = 'good'; badge = 'Peak Crowds'; }
+      else if (pastSunset && venue.zone === 'B') { score = 78; status = 'good'; badge = '✨ Lit Facades'; }
+      else { score = 84; status = 'prime'; badge = '✨ Great Light'; }
+      break;
+    case 'parks':
+      if (pastSunset) { score = 22; status = 'later'; badge = 'Daylight Best'; }
+      else if (isWeekend && hour >= 11.5 && hour < sunsetH - 0.5) { score = 96; status = 'prime'; badge = '✨ Crowd Refuge'; }
+      else if (hour >= 7.5 && hour < 11.5) { score = 94; status = 'prime'; badge = '✨ Fresh Morning'; }
+      else { score = 82; status = 'prime'; badge = '✨ Open Now'; }
+      break;
+  }
+
+  if (isRaining && isIndoor && score > 45) {
+    score = Math.min(100, score + 10);
+    if (status === 'prime') badge = '☔ Indoor Prime';
+  } else if (isRaining && !isIndoor) {
+    score = Math.max(12, score - 25);
+  }
+
+  return { score, status, badge };
+}
+
+export function buildUserRouteGoogleMapsUrl(venues) {
+  if (!venues || !venues.length) return `https://www.google.com/maps/@41.3945,2.1635,13z`;
+  const last = venues[venues.length - 1];
+  const waypoints = venues.slice(0, -1).map(v => `${v.lat},${v.lng}`).join('|');
+  const wpParam = waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : '';
+  return `https://www.google.com/maps/dir/?api=1&origin=${LA_PAU.lat},${LA_PAU.lng}&destination=${last.lat},${last.lng}${wpParam}&travelmode=transit`;
+}
+

@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
 
-  <link rel="stylesheet" href="./styles.css?v=19" />
+  <link rel="stylesheet" href="./styles.css?v=21" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -34,6 +34,11 @@
             <div class="brand-title-row">
               <h1>Barcelona</h1>
               <button id="btn-weather-pill" class="weather-live-pill is-hidden" type="button" title="Live Open-Meteo Barcelona weather — click for Pulse live feeds"></button>
+              <button id="btn-cmd-k" class="cmd-k-trigger" type="button" title="Instant Spotlight search across 84 spots, zones & time presets (⌘K or /)">
+                <span>🔎</span>
+                <span class="cmd-k-text">Search</span>
+                <kbd>⌘K</kbd>
+              </button>
             </div>
             <span id="map-orientation-caption" class="sr-only">2D Illustrative · Mar ↔ Muntanya</span>
           </div>
@@ -255,6 +260,10 @@
         </div>
       </section>
 
+      <!-- Floating Custom Itinerary Pill & Drawer (My Route from La Pau -> 1 -> 2 -> 3) -->
+      <div id="route-fab-pill" class="route-fab-pill is-hidden" role="region" aria-label="My saved Barcelona route"></div>
+      <section id="route-drawer" class="route-drawer is-hidden" aria-label="My saved itinerary stops"></section>
+
       <!-- Floating Assistant Trigger Button (Bottom-Right) -->
       <button id="btn-assistant-fab" class="assistant-fab" type="button" aria-expanded="false" title="Open Oriol · Gemini Guide (G)">
         <span class="fab-orb">✦</span>
@@ -406,6 +415,23 @@
     </aside>
   </div>
 
+  <!-- ⌘K Spotlight Command Palette (Instant search across spots, zones, coffee, bars & time jumps) -->
+  <div id="cmd-palette-modal" class="cmd-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Spotlight search">
+    <div class="cmd-card">
+      <div class="cmd-input-row">
+        <span class="cmd-search-ico" aria-hidden="true">🔎</span>
+        <input id="cmd-input" class="cmd-input" type="text" placeholder="Jump anywhere… 'coffee', 'Paradiso', 'sunset', 'Gràcia', '3D'" autocomplete="off" />
+        <kbd class="cmd-esc">ESC</kbd>
+      </div>
+      <div id="cmd-results" class="cmd-results"></div>
+      <div class="cmd-foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+        <span><kbd>↵</kbd> Jump</span>
+        <span>84 Vetted Spots · 5 Zones · Live Actions</span>
+      </div>
+    </div>
+  </div>
+
   <!-- 24-Hour Rotation Cadence Matrix Modal -->
   <div id="matrix-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="matrix-title">
     <div class="modal-card">
@@ -469,6 +495,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=19"></script>
+  <script type="module" src="./app.js?v=20"></script>
 </body>
 </html>
