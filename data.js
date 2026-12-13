@@ -608,6 +608,127 @@ export const LANDMARKS_3D = [
     baseZ: 9,
     height: 20,
     color: '#d97757'
+  },
+  {
+    id: 'lm-collserola-tower',
+    name: 'Torre de Collserola',
+    type: 'collserolaTower',
+    areaType: 'active',
+    lat: 41.4173,
+    lng: 2.1142,
+    baseZ: 88,
+    height: 54,
+    color: '#e2e8f0'
+  },
+  {
+    id: 'lm-pl-catalunya',
+    name: 'Plaça de Catalunya',
+    type: 'plCatalunya',
+    areaType: 'shopping',
+    lat: 41.3870,
+    lng: 2.1700,
+    baseZ: 3,
+    height: 8,
+    color: '#cbd5e1'
+  },
+  {
+    id: 'lm-santa-maria',
+    name: 'Santa Maria del Mar',
+    type: 'santamaria',
+    areaType: 'culture',
+    lat: 41.3839,
+    lng: 2.1821,
+    baseZ: 3,
+    height: 24,
+    color: '#d4b896'
+  },
+  {
+    id: 'lm-palau-musica',
+    name: 'Palau de la Música',
+    type: 'palauMusica',
+    areaType: 'culture',
+    lat: 41.3876,
+    lng: 2.1753,
+    baseZ: 3,
+    height: 18,
+    color: '#c95c48'
+  },
+  {
+    id: 'lm-macba',
+    name: 'MACBA Museum',
+    type: 'macba',
+    areaType: 'culture',
+    lat: 41.3832,
+    lng: 2.1669,
+    baseZ: 3,
+    height: 15,
+    color: '#f8fafc'
+  },
+  {
+    id: 'lm-boqueria',
+    name: 'Mercat de la Boqueria',
+    type: 'boqueria',
+    areaType: 'dining',
+    lat: 41.3816,
+    lng: 2.1716,
+    baseZ: 3,
+    height: 11,
+    color: '#38bdf8'
+  },
+  {
+    id: 'lm-arenas',
+    name: 'Las Arenas Dome',
+    type: 'arenas',
+    areaType: 'shopping',
+    lat: 41.3763,
+    lng: 2.1494,
+    baseZ: 4,
+    height: 16,
+    color: '#d97757'
+  },
+  {
+    id: 'lm-encants',
+    name: 'Mercat dels Encants',
+    type: 'encants',
+    areaType: 'shopping',
+    lat: 41.4012,
+    lng: 2.1862,
+    baseZ: 4,
+    height: 14,
+    color: '#f59e0b'
+  },
+  {
+    id: 'lm-cascada',
+    name: 'Ciutadella Cascada',
+    type: 'cascada',
+    areaType: 'parks',
+    lat: 41.3899,
+    lng: 2.1868,
+    baseZ: 3,
+    height: 15,
+    color: '#eab308'
+  },
+  {
+    id: 'lm-peix',
+    name: 'Peix Olímpic (Gehry)',
+    type: 'peix',
+    areaType: 'active',
+    lat: 41.3859,
+    lng: 2.1973,
+    baseZ: 2,
+    height: 16,
+    color: '#f59e0b'
+  },
+  {
+    id: 'lm-teleferic',
+    name: 'Port Vell Cable Car',
+    type: 'teleferic',
+    areaType: 'tourist',
+    lat: 41.3733,
+    lng: 2.1883,
+    baseZ: 2,
+    height: 32,
+    color: '#ef4444'
   }
 ];
 
@@ -2016,6 +2137,7 @@ export const GEO_BASEMAP = {
     {
       name: 'Avinguda Diagonal',
       major: true,
+      trees: true,
       points: [
         [41.3845, 2.1040], [41.3905, 2.1320], [41.3955, 2.1555],
         [41.3995, 2.1725], [41.4035, 2.1870], [41.4075, 2.2055], [41.4115, 2.2210]
@@ -2024,6 +2146,7 @@ export const GEO_BASEMAP = {
     {
       name: 'Gran Via de les Corts Catalanes',
       major: true,
+      trees: true,
       points: [
         [41.3680, 2.1360], [41.3755, 2.1495], [41.3855, 2.1635],
         [41.3935, 2.1745], [41.4035, 2.1870], [41.4135, 2.2015], [41.4220, 2.2145]
@@ -2047,93 +2170,177 @@ export const GEO_BASEMAP = {
     },
     {
       name: 'Avinguda Meridiana',
-      major: false,
+      major: true,
       points: [
-        [41.3910, 2.1870], [41.4035, 2.1870], [41.4170, 2.1865], [41.4320, 2.1855]
+        [41.3910, 2.1870], [41.4035, 2.1870], [41.4170, 2.1865], [41.4340, 2.1855]
       ]
     },
     {
       name: 'Passeig de Gràcia',
       major: true,
+      trees: true,
       points: [
         [41.3870, 2.1700], [41.3965, 2.1590]
       ]
     },
     {
+      name: 'Rambla de Catalunya',
+      major: false,
+      trees: true,
+      points: [
+        [41.3866, 2.1682], [41.3955, 2.1570]
+      ]
+    },
+    {
       name: 'La Rambla',
       major: true,
+      trees: true,
       points: [
         [41.3870, 2.1700], [41.3822, 2.1732], [41.3758, 2.1777]
       ]
     },
     {
-      name: 'Passeig de Sant Joan',
-      major: false,
+      name: 'Via Laietana',
+      major: true,
       points: [
-        [41.3911, 2.1806], [41.3982, 2.1725], [41.4048, 2.1648]
+        [41.3894, 2.1732], [41.3844, 2.1782], [41.3812, 2.1818]
+      ]
+    },
+    {
+      name: 'Passeig de Sant Joan',
+      major: true,
+      trees: true,
+      points: [
+        [41.3911, 2.1806], [41.3982, 2.1725], [41.4068, 2.1628]
       ]
     },
     {
       name: 'Rambla de Guipúscoa (La Pau)',
       major: true,
+      trees: true,
       points: [
         [41.4085, 2.1895], [41.4165, 2.1982], [41.4234, 2.2051], [41.4295, 2.2125]
       ]
     },
     {
       name: 'Rambla del Poblenou',
-      major: false,
+      major: true,
+      trees: true,
       points: [
-        [41.4048, 2.1965], [41.4012, 2.2015], [41.3970, 2.2062]
+        [41.4062, 2.1948], [41.4012, 2.2015], [41.3964, 2.2068]
       ]
     },
     {
       name: 'Av. Reina Maria Cristina',
-      major: false,
+      major: true,
       points: [
         [41.3750, 2.1492], [41.3714, 2.1516], [41.3687, 2.1536]
       ]
     },
     {
       name: 'Passeig de Lluís Companys',
-      major: false,
+      major: true,
+      trees: true,
       points: [
         [41.3911, 2.1806], [41.3885, 2.1846]
+      ]
+    },
+    {
+      name: 'Avinguda del Paral·lel',
+      major: true,
+      points: [
+        [41.3752, 2.1492], [41.3750, 2.1620], [41.3748, 2.1768]
+      ]
+    },
+    {
+      name: 'Carrer de Sants',
+      major: true,
+      points: [
+        [41.3752, 2.1492], [41.3754, 2.1370], [41.3756, 2.1235]
+      ]
+    },
+    {
+      name: 'Travessera de Dalt / Gràcia',
+      major: false,
+      points: [
+        [41.3965, 2.1345], [41.4025, 2.1475], [41.4085, 2.1595], [41.4135, 2.1745], [41.4185, 2.1870]
+      ]
+    },
+    {
+      name: 'Ronda de Sant Antoni & Sant Pere',
+      major: false,
+      points: [
+        [41.3792, 2.1636], [41.3855, 2.1638], [41.3870, 2.1700], [41.3894, 2.1732], [41.3911, 2.1806]
       ]
     },
     {
       name: 'Carrer d’Aragó',
       major: false,
       points: [
-        [41.3792, 2.1475], [41.3910, 2.1635], [41.4048, 2.1825], [41.4115, 2.1920]
+        [41.3792, 2.1475], [41.3910, 2.1635], [41.4048, 2.1825], [41.4135, 2.1945]
+      ]
+    },
+    {
+      name: 'Carrer de Consell de Cent',
+      major: false,
+      points: [
+        [41.3772, 2.1485], [41.3890, 2.1645], [41.4022, 2.1835]
       ]
     },
     {
       name: 'Carrer de València',
       major: false,
       points: [
-        [41.3812, 2.1472], [41.3932, 2.1630], [41.4068, 2.1820]
+        [41.3812, 2.1472], [41.3932, 2.1630], [41.4068, 2.1820], [41.4148, 2.1930]
       ]
     },
     {
       name: 'Carrer de Mallorca',
       major: false,
       points: [
-        [41.3832, 2.1468], [41.3952, 2.1628], [41.4036, 2.1744], [41.4088, 2.1815]
+        [41.3832, 2.1468], [41.3952, 2.1628], [41.4036, 2.1744], [41.4112, 2.1852]
+      ]
+    },
+    {
+      name: 'Carrer de Provença',
+      major: false,
+      points: [
+        [41.3852, 2.1465], [41.3972, 2.1625], [41.4055, 2.1740], [41.4125, 2.1842]
+      ]
+    },
+    {
+      name: 'Carrer de Rosselló',
+      major: false,
+      points: [
+        [41.3872, 2.1462], [41.3992, 2.1622], [41.4075, 2.1738]
       ]
     },
     {
       name: 'Carrer de Balmes',
       major: false,
       points: [
-        [41.3858, 2.1640], [41.3948, 2.1545], [41.4035, 2.1455]
+        [41.3858, 2.1640], [41.3948, 2.1545], [41.4055, 2.1435]
       ]
     },
     {
       name: 'Carrer de Muntaner',
       major: false,
       points: [
-        [41.3842, 2.1605], [41.3932, 2.1510], [41.4018, 2.1420]
+        [41.3842, 2.1605], [41.3932, 2.1510], [41.4035, 2.1400]
+      ]
+    },
+    {
+      name: 'Carrer d’Aribau',
+      major: false,
+      points: [
+        [41.3850, 2.1622], [41.3940, 2.1528], [41.4010, 2.1455]
+      ]
+    },
+    {
+      name: 'Carrer de Pau Claris',
+      major: false,
+      points: [
+        [41.3894, 2.1732], [41.3975, 2.1636]
       ]
     },
     {
@@ -2144,10 +2351,114 @@ export const GEO_BASEMAP = {
       ]
     },
     {
-      name: 'Avinguda del Paral·lel',
+      name: 'Carrer de Cartagena & Bac de Roda',
       major: false,
       points: [
-        [41.3752, 2.1492], [41.3750, 2.1620], [41.3748, 2.1768]
+        [41.4150, 2.1710], [41.4090, 2.1795], [41.4035, 2.1870], [41.4150, 2.2015], [41.4060, 2.2120]
+      ]
+    },
+    {
+      name: 'Carrer de Pere IV (22@)',
+      major: false,
+      points: [
+        [41.3955, 2.1885], [41.4035, 2.1975], [41.4125, 2.2085], [41.4185, 2.2160]
+      ]
+    },
+    {
+      name: 'Carrer de Pujades & Llull',
+      major: false,
+      points: [
+        [41.3910, 2.1885], [41.3985, 2.1980], [41.4065, 2.2080], [41.4125, 2.2165]
+      ]
+    },
+    {
+      name: 'Passeig Marítim Promenade',
+      major: false,
+      trees: true,
+      points: [
+        [41.3745, 2.1895], [41.3835, 2.1965], [41.3925, 2.2045], [41.4025, 2.2145], [41.4112, 2.2248]
+      ]
+    },
+    {
+      name: 'Carretera de les Aigües Trail',
+      major: false,
+      trail: true,
+      points: [
+        [41.4025, 2.0990], [41.4095, 2.1065], [41.4160, 2.1155],
+        [41.4220, 2.1260], [41.4275, 2.1380], [41.4320, 2.1520]
+      ]
+    }
+  ],
+  // Lush Urban Parks & Gardens rendered directly as emerald green zones with paths & canopies
+  urbanParks: [
+    {
+      name: 'Parc de la Ciutadella',
+      hasPond: true,
+      polygon: [
+        [41.3848, 2.1838], [41.3898, 2.1834], [41.3915, 2.1895], [41.3865, 2.1918]
+      ]
+    },
+    {
+      name: 'Parc de l’Estació del Nord',
+      polygon: [
+        [41.3918, 2.1818], [41.3950, 2.1820], [41.3955, 2.1862], [41.3924, 2.1864]
+      ]
+    },
+    {
+      name: 'Parc del Clot',
+      polygon: [
+        [41.4062, 2.1892], [41.4095, 2.1895], [41.4098, 2.1932], [41.4066, 2.1930]
+      ]
+    },
+    {
+      name: 'Parc de Sant Martí (La Pau)',
+      hasPond: true,
+      polygon: [
+        [41.4178, 2.1972], [41.4216, 2.1975], [41.4220, 2.2022], [41.4182, 2.2018]
+      ]
+    },
+    {
+      name: 'Parc de Diagonal Mar',
+      hasPond: true,
+      polygon: [
+        [41.4075, 2.2105], [41.4125, 2.2100], [41.4140, 2.2180], [41.4085, 2.2190]
+      ]
+    },
+    {
+      name: 'Parc del Poblenou',
+      polygon: [
+        [41.3945, 2.2030], [41.3982, 2.2045], [41.3995, 2.2090], [41.3958, 2.2078]
+      ]
+    },
+    {
+      name: 'Parc de Joan Miró',
+      polygon: [
+        [41.3765, 2.1475], [41.3792, 2.1472], [41.3795, 2.1508], [41.3768, 2.1510]
+      ]
+    },
+    {
+      name: 'Parc de l’Espanya Industrial',
+      hasPond: true,
+      polygon: [
+        [41.3762, 2.1400], [41.3790, 2.1402], [41.3792, 2.1436], [41.3765, 2.1435]
+      ]
+    },
+    {
+      name: 'Turó Park',
+      polygon: [
+        [41.3925, 2.1380], [41.3965, 2.1390], [41.3960, 2.1435], [41.3920, 2.1425]
+      ]
+    },
+    {
+      name: 'Jardins de Pedralbes',
+      polygon: [
+        [41.3865, 2.1145], [41.3910, 2.1155], [41.3905, 2.1215], [41.3860, 2.1205]
+      ]
+    },
+    {
+      name: 'Parc de les Glòries',
+      polygon: [
+        [41.4022, 2.1852], [41.4048, 2.1852], [41.4048, 2.1888], [41.4022, 2.1888]
       ]
     }
   ],
@@ -2180,10 +2491,14 @@ export const GEO_BASEMAP = {
   },
   // Iconic Barcelona Plazas / Intersections
   plazas: [
-    { name: 'Pl. Catalunya', lat: 41.3870, lng: 2.1700, r: 5.5 },
-    { name: 'Pl. Espanya', lat: 41.3750, lng: 2.1492, r: 5.5 },
-    { name: 'Pl. Glòries', lat: 41.4035, lng: 2.1870, r: 5.5 },
-    { name: 'Francesc Macià', lat: 41.3925, lng: 2.1445, r: 4.2 }
+    { name: 'Pl. Catalunya', lat: 41.3870, lng: 2.1700, r: 6.2 },
+    { name: 'Pl. Espanya', lat: 41.3750, lng: 2.1492, r: 6.0 },
+    { name: 'Pl. Glòries', lat: 41.4035, lng: 2.1870, r: 6.5 },
+    { name: 'Francesc Macià', lat: 41.3925, lng: 2.1445, r: 4.5 },
+    { name: 'Pl. Universitat', lat: 41.3855, lng: 2.1638, r: 3.8 },
+    { name: 'Pl. Tetuan', lat: 41.3948, lng: 2.1755, r: 4.2 },
+    { name: 'Pl. Verdaguer', lat: 41.3994, lng: 2.1675, r: 3.8 },
+    { name: 'Pl. Joan Carles I', lat: 41.3968, lng: 2.1592, r: 3.8 }
   ],
   // Real Metro L2 (Purple) & L4 (Yellow) Routes from Home · La Pau
   metroLines: [

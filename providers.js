@@ -8,7 +8,7 @@
 // 6. OpenStreetMap Overpass API (live nearby cafés, dining, shops, viewpoints)
 // 7. Google Maps & Apple Maps Direct Deep Links (Transit from La Pau, Multi-stop Plans, Street View)
 
-import { HOME_LOCATION } from './data.js?v=22';
+import { HOME_LOCATION } from './data.js?v=26';
 
 // ================= GOOGLE MAPS & APPLE MAPS DEEP LINKS =================
 export function buildGoogleMapsPlaceUrl(name, lat, lng) {

@@ -14,7 +14,7 @@ import {
   getTimeBrief,
   formatHour,
   formatHour12
-} from './data.js?v=22';
+} from './data.js?v=26';
 import {
   WEEKDAYS,
   VIBE_OPTIONS,
@@ -59,8 +59,8 @@ import {
   evaluateVettedSpotNow,
   buildUserRouteGoogleMapsUrl
 } from './vetted-spots.js?v=22';
-import { IllustratedMap } from './map-illustrated.js?v=25';
-import { LiveStreetMap } from './map-leaflet.js?v=22';
+import { IllustratedMap } from './map-illustrated.js?v=26';
+import { LiveStreetMap } from './map-leaflet.js?v=26';
 
 const initialLive = getBarcelonaLiveTime();
 const isEmbeddedPhone = new URLSearchParams(window.location.search).get('embedded') === 'phone';
