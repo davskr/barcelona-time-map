@@ -240,157 +240,181 @@ function buildIllustrativeCityFabric() {
   return { blocks, trees, boats };
 }
 
-// Refined, serene, high-contrast palettes so buildings, landscape, and text pop effortlessly
+// Bespoke Mediterranean Editorial Palettes (Sunlit Day · Rose Dawn · Golden Dusk · Sapphire Night)
 const PALETTES = {
   day: {
-    skyTop: '#eae4d7',
-    land: '#f6f2e9',
-    sand: '#eed9b4',
-    seaShallow: '#c7e9f0',
-    sea: '#a8d8e6',
-    seaDeep: '#84c1d6',
-    seaFoam: 'rgba(255, 255, 255, 0.78)',
-    seaWave: 'rgba(255, 255, 255, 0.48)',
-    coastline: '#247f94',
-    roadMajor: 'rgba(132, 120, 102, 0.44)',
-    roadMinor: 'rgba(148, 136, 118, 0.22)',
-    mountainTop: '#c4d9b5',
-    mountainSide: '#9db68f',
-    ridgeTop: '#a9c796',
-    ridgeSide: '#7c9a6e',
-    peakTop: '#96ba84',
-    parkHillTop: '#a5d5a7',
-    parkHillSide: '#76ac7c',
-    blockRoofA: '#f0e2d0',
-    blockRoofB: '#e6c4a6',
-    blockRoofOld: '#dfa98b',
-    blockWallL: '#d6c2ac',
-    blockWallR: '#bda38c',
-    shadow: 'rgba(34, 48, 66, 0.14)',
-    treeLight: '#429b64',
-    treeDark: '#276b44',
-    label: 'rgba(38, 48, 62, 0.72)',
-    neighborhoodLabel: 'rgba(36, 46, 58, 0.76)',
-    neighborhoodHalo: 'rgba(246, 242, 233, 0.85)',
-    seaLabel: 'rgba(22, 92, 114, 0.62)',
-    badgeBg: 'rgba(255, 255, 255, 0.95)',
+    skyTop: '#e3ecf2',
+    landTop: '#f8f4eb',
+    land: '#efe8da',
+    urbanWash: 'rgba(218, 198, 172, 0.28)',
+    sand: '#f1d9a7',
+    seaBathymetry: 'rgba(116, 214, 224, 0.42)',
+    seaShallow: '#77cde0',
+    sea: '#4aa5c4',
+    seaDeep: '#2b7ba3',
+    seaFoam: 'rgba(255, 255, 255, 0.86)',
+    seaWave: 'rgba(255, 255, 255, 0.36)',
+    coastline: '#1f7490',
+    roadMajor: 'rgba(136, 118, 96, 0.42)',
+    roadMinor: 'rgba(154, 138, 118, 0.22)',
+    mountainTop: '#bfd7ac',
+    mountainTopLit: '#d5e6c3',
+    mountainSide: '#8ea97d',
+    ridgeTop: '#a4c48e',
+    ridgeTopLit: '#bcd8a7',
+    ridgeSide: '#708f62',
+    peakTop: '#8db378',
+    parkHillTop: '#9cd09d',
+    parkHillTopLit: '#b6e2b6',
+    parkHillSide: '#6ca373',
+    blockRoofA: '#f5e8d6',
+    blockRoofB: '#ecc7a6',
+    blockRoofOld: '#e0a282',
+    blockWallL: '#d6bfa8',
+    blockWallR: '#b89b82',
+    shadow: 'rgba(30, 46, 66, 0.13)',
+    treeLight: '#3d9960',
+    treeDark: '#236640',
+    label: 'rgba(34, 48, 66, 0.68)',
+    neighborhoodLabel: 'rgba(34, 44, 58, 0.78)',
+    neighborhoodHalo: 'rgba(248, 244, 235, 0.90)',
+    seaLabel: 'rgba(255, 255, 255, 0.72)',
+    badgeBg: 'rgba(255, 254, 251, 0.96)',
     badgeText: '#14191f',
-    badgeBorder: 'rgba(15, 23, 42, 0.14)',
-    landmarkLabelBg: 'rgba(255, 253, 249, 0.92)',
+    badgeBorder: 'rgba(15, 23, 42, 0.12)',
+    landmarkLabelBg: 'rgba(255, 253, 249, 0.94)',
     cadenceArc: '#0f172a',
     windowGlow: null
   },
   dawn: {
-    skyTop: '#ece1d8',
-    land: '#f3ebe3',
-    sand: '#ebd2b2',
-    seaShallow: '#c6e0eb',
-    sea: '#aacde0',
-    seaDeep: '#8db8d2',
-    seaFoam: 'rgba(255, 248, 240, 0.76)',
-    seaWave: 'rgba(255, 240, 224, 0.46)',
-    coastline: '#347a96',
-    roadMajor: 'rgba(132, 110, 100, 0.40)',
-    roadMinor: 'rgba(142, 122, 112, 0.20)',
-    mountainTop: '#c2d3ba',
-    mountainSide: '#99ad94',
-    ridgeTop: '#a8be9f',
-    ridgeSide: '#7d9479',
-    peakTop: '#96b18f',
-    parkHillTop: '#a6cfa9',
-    parkHillSide: '#79a480',
-    blockRoofA: '#f0e2d5',
-    blockRoofB: '#e8c4ab',
-    blockRoofOld: '#e0ab92',
-    blockWallL: '#d4baaa',
-    blockWallR: '#bc9f8f',
-    shadow: 'rgba(60, 48, 66, 0.15)',
-    treeLight: '#449265',
-    treeDark: '#296444',
-    label: 'rgba(54, 48, 58, 0.70)',
-    neighborhoodLabel: 'rgba(48, 42, 54, 0.76)',
-    neighborhoodHalo: 'rgba(243, 235, 227, 0.85)',
-    seaLabel: 'rgba(34, 88, 114, 0.58)',
-    badgeBg: 'rgba(255, 252, 248, 0.95)',
+    skyTop: '#ead8d2',
+    landTop: '#f5ece3',
+    land: '#ede1d4',
+    urbanWash: 'rgba(216, 188, 168, 0.26)',
+    sand: '#eed0ab',
+    seaBathymetry: 'rgba(176, 214, 232, 0.38)',
+    seaShallow: '#9ecfe2',
+    sea: '#70aec9',
+    seaDeep: '#4a85a8',
+    seaFoam: 'rgba(255, 248, 240, 0.80)',
+    seaWave: 'rgba(255, 242, 228, 0.36)',
+    coastline: '#2e7291',
+    roadMajor: 'rgba(134, 108, 96, 0.40)',
+    roadMinor: 'rgba(146, 122, 110, 0.20)',
+    mountainTop: '#bfd1b4',
+    mountainTopLit: '#d5e0ca',
+    mountainSide: '#90a689',
+    ridgeTop: '#a3ba98',
+    ridgeTopLit: '#bad0ae',
+    ridgeSide: '#738c6f',
+    peakTop: '#90ac86',
+    parkHillTop: '#9fcba2',
+    parkHillTopLit: '#b7dfb9',
+    parkHillSide: '#709e78',
+    blockRoofA: '#f4e6d8',
+    blockRoofB: '#ecc6ac',
+    blockRoofOld: '#e2a78c',
+    blockWallL: '#d4b8a6',
+    blockWallR: '#b89a88',
+    shadow: 'rgba(56, 42, 62, 0.14)',
+    treeLight: '#409162',
+    treeDark: '#266141',
+    label: 'rgba(54, 46, 58, 0.68)',
+    neighborhoodLabel: 'rgba(48, 40, 52, 0.78)',
+    neighborhoodHalo: 'rgba(245, 236, 227, 0.88)',
+    seaLabel: 'rgba(255, 248, 240, 0.70)',
+    badgeBg: 'rgba(255, 252, 248, 0.96)',
     badgeText: '#1b1920',
-    badgeBorder: 'rgba(28, 22, 34, 0.14)',
-    landmarkLabelBg: 'rgba(255, 251, 247, 0.92)',
+    badgeBorder: 'rgba(28, 22, 34, 0.13)',
+    landmarkLabelBg: 'rgba(255, 251, 247, 0.93)',
     cadenceArc: '#1e293b',
     windowGlow: null
   },
   dusk: {
-    skyTop: '#211b2a',
-    land: '#2c2433',
-    sand: '#55433f',
-    seaShallow: '#25394f',
-    sea: '#1a2c40',
-    seaDeep: '#121f30',
-    seaFoam: 'rgba(248, 186, 132, 0.38)',
-    seaWave: 'rgba(244, 162, 97, 0.24)',
-    coastline: '#eb9f70',
-    roadMajor: 'rgba(252, 204, 154, 0.34)',
+    skyTop: '#241a2e',
+    landTop: '#312638',
+    land: '#261e2e',
+    urbanWash: 'rgba(244, 162, 97, 0.08)',
+    sand: '#5b4740',
+    seaBathymetry: 'rgba(244, 162, 97, 0.14)',
+    seaShallow: '#283f58',
+    sea: '#1b2f46',
+    seaDeep: '#111f32',
+    seaFoam: 'rgba(252, 192, 138, 0.42)',
+    seaWave: 'rgba(249, 172, 108, 0.22)',
+    coastline: '#f0a272',
+    roadMajor: 'rgba(253, 206, 152, 0.36)',
     roadMinor: 'rgba(235, 196, 168, 0.16)',
-    mountainTop: '#313d42',
-    mountainSide: '#20282f',
-    ridgeTop: '#28343b',
-    ridgeSide: '#192128',
-    peakTop: '#232e36',
-    parkHillTop: '#29443d',
-    parkHillSide: '#1b302c',
-    blockRoofA: '#544554',
-    blockRoofB: '#684e53',
-    blockRoofOld: '#735150',
-    blockWallL: '#3f3442',
-    blockWallR: '#2e2532',
-    shadow: 'rgba(5, 3, 12, 0.36)',
-    treeLight: '#366f56',
-    treeDark: '#1f4737',
-    label: 'rgba(250, 228, 210, 0.62)',
-    neighborhoodLabel: 'rgba(250, 232, 218, 0.74)',
-    neighborhoodHalo: 'rgba(34, 27, 41, 0.84)',
-    seaLabel: 'rgba(158, 202, 224, 0.54)',
-    badgeBg: 'rgba(34, 28, 42, 0.94)',
+    mountainTop: '#324046',
+    mountainTopLit: '#425157',
+    mountainSide: '#202930',
+    ridgeTop: '#29373f',
+    ridgeTopLit: '#374850',
+    ridgeSide: '#182028',
+    peakTop: '#24313a',
+    parkHillTop: '#2a4740',
+    parkHillTopLit: '#385c52',
+    parkHillSide: '#1b312d',
+    blockRoofA: '#584858',
+    blockRoofB: '#6d5156',
+    blockRoofOld: '#785452',
+    blockWallL: '#413545',
+    blockWallR: '#2e2533',
+    shadow: 'rgba(5, 3, 12, 0.38)',
+    treeLight: '#387459',
+    treeDark: '#1f4938',
+    label: 'rgba(250, 228, 210, 0.64)',
+    neighborhoodLabel: 'rgba(250, 232, 218, 0.78)',
+    neighborhoodHalo: 'rgba(34, 27, 41, 0.86)',
+    seaLabel: 'rgba(176, 214, 236, 0.56)',
+    badgeBg: 'rgba(32, 26, 40, 0.94)',
     badgeText: '#faf3ec',
-    badgeBorder: 'rgba(255, 224, 200, 0.24)',
-    landmarkLabelBg: 'rgba(34, 28, 44, 0.90)',
+    badgeBorder: 'rgba(255, 224, 200, 0.22)',
+    landmarkLabelBg: 'rgba(34, 28, 44, 0.92)',
     cadenceArc: '#fbbf24',
-    windowGlow: 'rgba(251, 191, 36, 0.72)'
+    windowGlow: 'rgba(251, 191, 36, 0.76)'
   },
   night: {
-    skyTop: '#0a1120',
-    land: '#141e31',
-    sand: '#272f40',
-    seaShallow: '#11253e',
-    sea: '#0a182c',
-    seaDeep: '#060f1e',
-    seaFoam: 'rgba(56, 189, 248, 0.30)',
+    skyTop: '#070e1c',
+    landTop: '#131f33',
+    land: '#0d1626',
+    urbanWash: 'rgba(251, 191, 36, 0.05)',
+    sand: '#252f42',
+    seaBathymetry: 'rgba(56, 189, 248, 0.14)',
+    seaShallow: '#112a46',
+    sea: '#0a1c34',
+    seaDeep: '#050f20',
+    seaFoam: 'rgba(56, 189, 248, 0.34)',
     seaWave: 'rgba(56, 189, 248, 0.16)',
     coastline: '#38bdf8',
-    roadMajor: 'rgba(251, 191, 36, 0.34)',
+    roadMajor: 'rgba(251, 191, 36, 0.36)',
     roadMinor: 'rgba(148, 175, 214, 0.15)',
-    mountainTop: '#192738',
-    mountainSide: '#0f1826',
-    ridgeTop: '#152232',
-    ridgeSide: '#0b131f',
-    peakTop: '#131f2e',
-    parkHillTop: '#173430',
-    parkHillSide: '#0f2322',
-    blockRoofA: '#26344c',
-    blockRoofB: '#303e57',
-    blockRoofOld: '#3a4158',
-    blockWallL: '#1c273c',
-    blockWallR: '#121b2b',
-    shadow: 'rgba(2, 5, 14, 0.50)',
-    treeLight: '#215c48',
-    treeDark: '#133a2e',
+    mountainTop: '#1a293c',
+    mountainTopLit: '#23364d',
+    mountainSide: '#0e1726',
+    ridgeTop: '#162436',
+    ridgeTopLit: '#1f3249',
+    ridgeSide: '#0a121f',
+    peakTop: '#132030',
+    parkHillTop: '#183834',
+    parkHillTopLit: '#214b45',
+    parkHillSide: '#0e2423',
+    blockRoofA: '#283852',
+    blockRoofB: '#32425e',
+    blockRoofOld: '#3e455f',
+    blockWallL: '#1c283e',
+    blockWallR: '#111a2b',
+    shadow: 'rgba(2, 5, 14, 0.52)',
+    treeLight: '#23634d',
+    treeDark: '#133c2f',
     label: 'rgba(216, 228, 244, 0.56)',
-    neighborhoodLabel: 'rgba(226, 236, 249, 0.74)',
-    neighborhoodHalo: 'rgba(15, 23, 38, 0.86)',
+    neighborhoodLabel: 'rgba(226, 236, 249, 0.78)',
+    neighborhoodHalo: 'rgba(10, 17, 32, 0.88)',
     seaLabel: 'rgba(125, 211, 252, 0.46)',
     badgeBg: 'rgba(14, 22, 36, 0.94)',
     badgeText: '#f1f5f9',
-    badgeBorder: 'rgba(148, 173, 209, 0.26)',
-    landmarkLabelBg: 'rgba(14, 22, 36, 0.90)',
+    badgeBorder: 'rgba(148, 173, 209, 0.24)',
+    landmarkLabelBg: 'rgba(14, 22, 36, 0.92)',
     cadenceArc: '#38bdf8',
     windowGlow: 'rgba(253, 224, 71, 0.76)'
   }
@@ -940,7 +964,7 @@ export class IllustratedMap {
     }
   }
 
-  _drawSmoothTerrainTier(ctx, worldPts, zBottom, zTop, topColor, sideColor, sunDirX = -0.6) {
+  _drawSmoothTerrainTier(ctx, worldPts, zBottom, zTop, topColor, sideColor, sunDirX = -0.6, topLitColor = null) {
     const smoothWorld = this._sampleSmoothPoints(worldPts, 4);
     const topPts = smoothWorld.map(([wx, wy]) => this.project(wx, wy, zTop));
 
@@ -950,10 +974,24 @@ export class IllustratedMap {
     }
 
     this._tracePoly(ctx, topPts, true);
-    ctx.fillStyle = topColor;
+    if (topLitColor && topPts.length > 2) {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const pt of topPts) {
+        if (pt.sx < minX) minX = pt.sx;
+        if (pt.sx > maxX) maxX = pt.sx;
+        if (pt.sy < minY) minY = pt.sy;
+        if (pt.sy > maxY) maxY = pt.sy;
+      }
+      const g = ctx.createLinearGradient(minX, minY, maxX, maxY);
+      g.addColorStop(0, topLitColor);
+      g.addColorStop(1, topColor);
+      ctx.fillStyle = g;
+    } else {
+      ctx.fillStyle = topColor;
+    }
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
-    ctx.lineWidth = 1.05;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 0.9;
     ctx.stroke();
   }
 
@@ -1947,12 +1985,26 @@ export class IllustratedMap {
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    // 1. Serene Land/Sky Gradient + Subtle Twinkling Night Stars
+    // 1. Sunlit Mediterranean Sky-to-Land Atmospheric Gradient + Subtle Twinkling Night Stars
     const bgGrad = ctx.createLinearGradient(0, 0, 0, this.height);
     bgGrad.addColorStop(0, pal.skyTop);
+    bgGrad.addColorStop(0.24, pal.landTop || pal.land);
     bgGrad.addColorStop(1, pal.land);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, this.width, this.height);
+
+    // Soft urban ground fabric wash across central Barcelona plain so blocks read as a unified city
+    if (pal.urbanWash) {
+      const centerP = this.project(0, 28, 0);
+      const uRad = 250 * centerP.scale;
+      const uGrad = ctx.createRadialGradient(centerP.sx, centerP.sy, uRad * 0.12, centerP.sx, centerP.sy, uRad);
+      uGrad.addColorStop(0, pal.urbanWash);
+      uGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = uGrad;
+      ctx.beginPath();
+      ctx.ellipse(centerP.sx, centerP.sy, uRad * 1.15, uRad * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     if (isNight) {
       ctx.save();
@@ -1966,39 +2018,51 @@ export class IllustratedMap {
       ctx.restore();
     }
 
-    // 2. Mediterranean Sea + Golden Beach Strip + Harbors + Boats
+    // 2. Mediterranean Sea + Golden Sandy Beaches + Turquoise Shallows + Boats
     const seaPts = this.seaWorld.map(([wx, wy]) => this.project(wx, wy, 0));
     const coastPts = this.coastWorld.map(([wx, wy]) => this.project(wx, wy, 0));
 
+    // Wide golden sandy beach strip hugging Barceloneta -> Bogatell -> Mar Bella -> Fòrum
     ctx.save();
     this._traceSmoothLine(ctx, coastPts);
     ctx.strokeStyle = pal.sand;
-    ctx.lineWidth = 15 * Math.min(1.5, this.camera.zoom);
+    ctx.lineWidth = 22 * Math.min(1.6, this.camera.zoom);
     ctx.lineCap = 'round';
     ctx.stroke();
     ctx.restore();
 
     this._tracePoly(ctx, seaPts, true);
-    const seaGrad = ctx.createLinearGradient(0, this.height * 0.48, 0, this.height);
+    const seaGrad = ctx.createLinearGradient(0, this.height * 0.44, 0, this.height);
     seaGrad.addColorStop(0, pal.seaShallow);
-    seaGrad.addColorStop(0.26, pal.sea);
+    seaGrad.addColorStop(0.28, pal.sea);
     seaGrad.addColorStop(1, pal.seaDeep);
     ctx.fillStyle = seaGrad;
     ctx.fill();
 
+    // Soft coastal turquoise bathymetry shelf + gentle curved wave ripples
     ctx.save();
     this._tracePoly(ctx, seaPts, true);
     ctx.clip();
+    if (pal.seaBathymetry) {
+      this._traceSmoothLine(ctx, coastPts);
+      ctx.strokeStyle = pal.seaBathymetry;
+      ctx.lineWidth = 34 * Math.min(1.5, this.camera.zoom);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
     ctx.strokeStyle = pal.seaWave;
-    ctx.lineWidth = 1.1;
-    const waveOffset = (ts * 0.011) % 36;
-    for (let wy = 130; wy <= 280; wy += 21) {
+    ctx.lineWidth = 1.15;
+    ctx.lineCap = 'round';
+    const waveOffset = (ts * 0.010) % 44;
+    for (let wy = 132; wy <= 286; wy += 22) {
       ctx.beginPath();
-      for (let wx = -360; wx <= 380; wx += 52) {
-        const p1 = this.project(wx + waveOffset, wy, 0);
-        const p2 = this.project(wx + 20 + waveOffset, wy, 0);
+      for (let wx = -360; wx <= 380; wx += 58) {
+        const x0 = wx + waveOffset + ((wy % 44) * 0.6);
+        const p1 = this.project(x0, wy, 0);
+        const pm = this.project(x0 + 11, wy - 2.2, 0);
+        const p2 = this.project(x0 + 22, wy, 0);
         ctx.moveTo(p1.sx, p1.sy);
-        ctx.lineTo(p2.sx, p2.sy);
+        ctx.quadraticCurveTo(pm.sx, pm.sy, p2.sx, p2.sy);
       }
       ctx.stroke();
     }
@@ -2091,11 +2155,11 @@ export class IllustratedMap {
     sortedTiers.forEach(t => {
       const botZ = (t.zBottom || 0) * is3DAmount;
       const topZ = t.z * (0.08 + 0.92 * is3DAmount);
-      let topC = pal.mountainTop, sideC = pal.mountainSide;
-      if (t.kind === 'peak') { topC = pal.peakTop || pal.ridgeTop; sideC = pal.ridgeSide; }
-      else if (t.kind === 'ridge') { topC = pal.ridgeTop; sideC = pal.ridgeSide; }
-      else if (t.kind === 'parkHill' || t.kind === 'parkCrest') { topC = pal.parkHillTop; sideC = pal.parkHillSide; }
-      this._drawSmoothTerrainTier(ctx, t.pts, botZ, topZ, topC, sideC, sunDirX);
+      let topC = pal.mountainTop, topLit = pal.mountainTopLit, sideC = pal.mountainSide;
+      if (t.kind === 'peak') { topC = pal.peakTop || pal.ridgeTop; topLit = pal.ridgeTopLit; sideC = pal.ridgeSide; }
+      else if (t.kind === 'ridge') { topC = pal.ridgeTop; topLit = pal.ridgeTopLit; sideC = pal.ridgeSide; }
+      else if (t.kind === 'parkHill' || t.kind === 'parkCrest') { topC = pal.parkHillTop; topLit = pal.parkHillTopLit; sideC = pal.parkHillSide; }
+      this._drawSmoothTerrainTier(ctx, t.pts, botZ, topZ, topC, sideC, sunDirX, topLit);
     });
 
     // 4. Crisp Streets, Plazas & Live Animated Metro L2/L4
@@ -2414,14 +2478,14 @@ export class IllustratedMap {
       const suffix = ev.status === 'off-map' ? ' · Dark' : '';
       const labelText = zw.name + suffix;
       ctx.font = '600 11px "Outfit", sans-serif';
-      const pillW = Math.max(102, ctx.measureText(labelText).width + 40);
+      const pillW = Math.max(106, ctx.measureText(labelText).width + 50);
       const pillH = 26;
       const bx = p.sx - pillW / 2, by = p.sy - pillH / 2;
 
       ctx.save();
       ctx.globalAlpha = isHiddenByPrime ? 0.28 : ev.status === 'off-map' && !isSelected ? 0.72 : st.selectedZoneId && !isSelected ? 0.56 : 1;
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.22)';
-      ctx.shadowBlur = 10;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.20)';
+      ctx.shadowBlur = 12;
       ctx.shadowOffsetY = 3;
 
       this._drawRoundRect(ctx, bx, by, pillW, pillH, 13);
@@ -2447,6 +2511,13 @@ export class IllustratedMap {
       ctx.font = '600 11px "Outfit", sans-serif';
       ctx.textAlign = 'left';
       ctx.fillText(labelText, bx + 27, by + 13.5);
+
+      // Live zone time-status indicator dot right on the map badge (green=Prime, amber=Crowded, violet=Perimeter, slate=Dark)
+      const statusColor = ev.status === 'prime' ? '#10b981' : ev.status === 'crowded' ? '#f59e0b' : ev.status === 'perimeter' ? '#8b5cf6' : ev.status === 'off-map' ? '#64748b' : '#38bdf8';
+      ctx.fillStyle = statusColor;
+      ctx.beginPath();
+      ctx.arc(bx + pillW - 11, by + 13, 3.2, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
 
       placedBoxes.push({ x: bx, y: by, w: pillW, h: pillH });
@@ -2613,7 +2684,7 @@ export class IllustratedMap {
 
       const ground = this.project(spot.wx, spot.wy, spot.elevation * is3DAmount);
       const head = this.project(spot.wx, spot.wy, spot.elevation * is3DAmount + (isFullPin ? 14 : 5) * is3DAmount);
-      const radius = isSelected ? 11.5 : isHovered ? 10 : isFocusedMatch ? 9.6 : isFullPin ? 8.2 : 4.2;
+      const radius = isSelected ? 11.2 : isHovered ? 9.6 : isFocusedMatch ? 9.2 : isFullPin ? 7.4 : 3.8;
 
       let op = 1;
       if (!primeAllowed && !isPlanStop) op = 0.2;

@@ -56,8 +56,8 @@ import {
   getVettedNearSpot,
   buildVettedGoogleMapsUrl
 } from './vetted-spots.js?v=17';
-import { IllustratedMap } from './map-illustrated.js?v=17';
-import { LiveStreetMap } from './map-leaflet.js?v=17';
+import { IllustratedMap } from './map-illustrated.js?v=19';
+import { LiveStreetMap } from './map-leaflet.js?v=19';
 
 const initialLive = getBarcelonaLiveTime();
 const isEmbeddedPhone = new URLSearchParams(window.location.search).get('embedded') === 'phone';
@@ -156,6 +156,9 @@ const el = {
   btnOrbitLeft: document.getElementById('btn-orbit-left'),
   btnOrbitRight: document.getElementById('btn-orbit-right'),
   btnToggleHeat: document.getElementById('btn-toggle-heat'),
+  btnLayersMenu: document.getElementById('btn-layers-menu'),
+  layersPopover: document.getElementById('layers-popover'),
+  layersActiveDot: document.getElementById('layers-active-dot'),
   btnToggleClusters: document.getElementById('btn-toggle-clusters'),
   btnToggleCadence: document.getElementById('btn-toggle-cadence'),
   btnWeatherPill: document.getElementById('btn-weather-pill'),
@@ -401,9 +404,8 @@ function initWeekdayStrip() {
 
 function initPresets() {
   el.presetsRow.innerHTML = PRESETS.map(p => `
-    <button class="preset-btn" data-preset="${p.id}" type="button">
-      <span class="preset-title">${p.label}</span>
-      <span class="preset-time">${p.timeRange}</span>
+    <button class="preset-btn" data-preset="${p.id}" type="button" title="${p.label} (${p.timeRange}): ${p.summary}">
+      <span class="preset-title">${p.shortLabel}</span>
     </button>
   `).join('');
 
@@ -812,10 +814,11 @@ function renderAreaTypeBar() {
   const allActive = state.activeAreaTypes.size === AREA_TYPES.length;
   el.areaTypeBar.innerHTML = `
     <button type="button" class="area-pill ${allActive ? 'is-active' : ''}" data-area-filter="all">
-      All Areas
+      All
     </button>
     ${AREA_TYPES.map(a => {
       const isolated = !allActive && state.activeAreaTypes.has(a.id);
+      const em = ACTIVITY_EMOJI[a.id] || '';
       return `
         <button
           type="button"
@@ -824,8 +827,8 @@ function renderAreaTypeBar() {
           data-area-filter="${a.id}"
           title="${a.fullLabel}: ${a.description}"
         >
-          <span class="area-dot" style="background:${isolated ? '#ffffff' : a.color}"></span>
-          ${a.label}
+          <span>${em}</span>
+          <span>${a.label}</span>
         </button>
       `;
     }).join('')}
@@ -892,24 +895,10 @@ function renderZoneFocusBanner(evaluations) {
     <div class="zfb-head">
       <div class="zfb-title-group">
         <span class="zfb-zone-dot" style="background:${zone.color}">${zone.id}</span>
-        <div class="zfb-copy">
-          <div class="zfb-title">
-            <span>${zone.name}</span>
-            <span class="status-pill status-${ev.status}" style="padding:1px 6px; font-size:9px;">${ev.statusLabel}</span>
-          </div>
-          <div class="zfb-sub">
-            ${activeGroup
-              ? `Focusing on <strong style="color:${activeGroup.color}">${activeGroup.emoji} ${activeGroup.fullLabel}</strong> (${activeGroup.count} ${activeGroup.count === 1 ? 'spot' : 'spots'})`
-              : `Focus on an activity in ${zone.name}?`}
-          </div>
-        </div>
-      </div>
-      <div class="zfb-actions">
-        <button type="button" class="zfb-mini-btn zfb-ask-btn" data-zfb-action="ask-oriol" title="Ask Oriol for a tailored plan here">✦ Plan</button>
-        <button type="button" class="zfb-mini-btn zfb-mob-only" data-zfb-action="open-details">Info</button>
-        <button type="button" class="close-small" data-zfb-action="close-zone" aria-label="Clear area focus">✕</button>
+        <div class="zfb-title">${zone.name}</div>
       </div>
     </div>
+    <span class="zfb-divider" aria-hidden="true"></span>
     <div class="zfb-pills" role="group" aria-label="Focus activity in ${zone.name}">
       <button type="button" class="zfb-pill ${!state.zoneActivityFilter ? 'is-active' : ''}" data-zfb-activity="all">
         All <span class="zfb-count">${totalCount}</span>
@@ -926,10 +915,14 @@ function renderZoneFocusBanner(evaluations) {
           >
             <span>${g.emoji}</span>
             <span>${g.label}</span>
-            <span class="zfb-count">${g.count}</span>
           </button>
         `;
       }).join('')}
+    </div>
+    <div class="zfb-actions">
+      <button type="button" class="zfb-mini-btn zfb-ask-btn" data-zfb-action="ask-oriol" title="Ask Oriol for a tailored plan here">✦ Plan</button>
+      <button type="button" class="zfb-mini-btn zfb-mob-only" data-zfb-action="open-details">Info</button>
+      <button type="button" class="close-small" data-zfb-action="close-zone" aria-label="Clear area focus">✕</button>
     </div>
   `;
 }
@@ -1757,6 +1750,10 @@ function render() {
   el.btnToggleClusters.classList.toggle('is-active', state.showClusters);
   el.btnToggleCadence.classList.toggle('is-active', state.showCadence);
   el.btnTogglePrime.classList.toggle('is-active', state.filterPrimeOnly);
+  if (el.layersActiveDot) {
+    const anyOverlay = state.showClusters || state.showCadence || state.filterPrimeOnly;
+    el.layersActiveDot.classList.toggle('is-hidden', !anyOverlay);
+  }
   syncViewButtons();
 
   // Mobile sheet state & bottom nav labels
@@ -2049,6 +2046,25 @@ function bindEvents() {
 
   if (el.btnToggleHeat) {
     el.btnToggleHeat.addEventListener('click', () => { state.showHeatRadar = !state.showHeatRadar; render(); });
+  }
+  if (el.btnLayersMenu && el.layersPopover) {
+    const closeLayers = () => {
+      el.layersPopover.classList.add('is-hidden');
+      el.btnLayersMenu.setAttribute('aria-expanded', 'false');
+    };
+    el.btnLayersMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = el.layersPopover.classList.contains('is-hidden');
+      el.layersPopover.classList.toggle('is-hidden', !willOpen);
+      el.btnLayersMenu.setAttribute('aria-expanded', String(willOpen));
+    });
+    document.addEventListener('click', (e) => {
+      if (!el.layersPopover.classList.contains('is-hidden') && !e.target.closest('.layers-menu-wrap')) {
+        closeLayers();
+      }
+    });
+    el.btnOpenMatrix.addEventListener('click', closeLayers);
+    if (el.btnPhoneMode) el.btnPhoneMode.addEventListener('click', closeLayers);
   }
   el.btnToggleClusters.addEventListener('click', () => { state.showClusters = !state.showClusters; render(); });
 
